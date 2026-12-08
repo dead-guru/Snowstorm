@@ -1,350 +1,1652 @@
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
-	"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
-<title>JavaScript Snow: DHTML Snowstorm. Making it snow on the internets since 2003.</title>
-<meta http-equiv="Content-Type" content="text/html; charset=windows-1252" />
-<meta name="description" content="Realistic JavaScript snow effect for your web site. Free for any use. BSD license. Includes wind, velocity, &quot;sticky&quot; snow and fading effects. Single file, easy to set up and customize." />
-<meta name="keywords" content="DHTML Snowstorm, DHTML snow, javascript snow, snow effect, Scott Schiller, Schill, Schillmania" />
-<meta name="author" content="Scott Schiller" />
-<meta name="copyright" content="Copyright (C) 2003 Scott Schiller" />
-<meta name="language" content="en-us" />
-<link type="text/css" rel="stylesheet" href="demo/demo_default.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowstorm v2: Interactive Demo & v1 Comparison</title>
+<style>
+  :root {
+    --bg: #08101d;
+    --bg-grad: linear-gradient(180deg, #060d19 0%, #0d1b32 60%, #132847 100%);
+    --surface: rgba(15, 26, 46, 0.78);
+    --surface-solid: #0f1a2e;
+    --surface-2: rgba(24, 40, 68, 0.75);
+    --panel: rgba(11, 20, 36, 0.92);
+    --border: rgba(148, 179, 214, 0.18);
+    --border-strong: rgba(148, 179, 214, 0.32);
+    --text: #edf4fc;
+    --muted: #93abc6;
+    --accent: #38bdf8;
+    --accent-ink: #04131f;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+    --good: #34d399;
+    --warn: #fbbf24;
+    --bad: #f87171;
+    --code-bg: #060c17;
+    --shadow: 0 16px 40px rgba(2, 8, 20, 0.42);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
 
-<!-- Copy the <script> tag into your own page(s) for the snow effect. That is all! (No CSS etc. is needed) -->
-<script src="snowstorm.js"></script>
+  body.theme-light {
+    --bg: #f1f5f9;
+    --bg-grad: linear-gradient(180deg, #f8fafc 0%, #edf2f7 65%, #e2ebf5 100%);
+    --surface: rgba(255, 255, 255, 0.88);
+    --surface-solid: #ffffff;
+    --surface-2: #f1f5f9;
+    --panel: rgba(255, 255, 255, 0.96);
+    --border: #cbd5e1;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #0284c7;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(2, 132, 199, 0.1);
+    --good: #059669;
+    --warn: #d97706;
+    --bad: #dc2626;
+    --code-bg: #0f172a;
+    --shadow: 0 14px 32px rgba(15, 23, 42, 0.1);
+  }
 
-<!-- for the Snowstorm homepage, allow the demo to run on iPhone and mobile devices. -->
-<script>snowStorm.excludeMobile = false;</script>
+  body.theme-dusk {
+    --bg: #1b2238;
+    --bg-grad: linear-gradient(180deg, #151a2e 0%, #263252 55%, #3d4f73 100%);
+    --surface: rgba(31, 41, 68, 0.8);
+    --surface-solid: #1f2944;
+    --surface-2: rgba(45, 58, 94, 0.78);
+    --panel: rgba(24, 32, 54, 0.93);
+    --border: rgba(186, 205, 235, 0.22);
+    --border-strong: rgba(186, 205, 235, 0.36);
+    --text: #eef3fc;
+    --muted: #aebfd9;
+    --accent: #7dd3fc;
+    --accent-ink: #081526;
+    --accent-soft: rgba(125, 211, 252, 0.16);
+    --code-bg: #101629;
+  }
 
-<!-- bonus christmas light stuff, not required for snowstorm -->
-<script src="lights/soundmanager2-nodebug-jsmin.js"></script>
-<script src="http://yui.yahooapis.com/combo?2.6.0/build/yahoo-dom-event/yahoo-dom-event.js&2.6.0/build/animation/animation-min.js"></script>
-<script src="lights/christmaslights.js"></script>
+  *, *::before, *::after { box-sizing: border-box; }
 
+  html { background-color: var(--bg); }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg-grad);
+    background-color: var(--bg);
+    background-attachment: fixed;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select { font-family: inherit; font-size: inherit; }
+
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* --- Compact Top Bar --- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .brand-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .brand-ver {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .mode-tabs {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    gap: 2px;
+  }
+
+  .mode-tab {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 34px;
+  }
+
+  .mode-tab:hover { color: var(--text); }
+  .mode-tab.active {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .seg-group {
+    display: inline-flex;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+    background: var(--surface-solid);
+  }
+
+  .seg-btn {
+    border: 0;
+    border-right: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    min-height: 32px;
+  }
+
+  .seg-btn:last-child { border-right: 0; }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active {
+    background: var(--accent-soft);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 12px;
+    min-height: 34px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-solid);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .btn:hover { border-color: var(--accent); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: transparent;
+  }
+
+  .btn-primary:hover { filter: brightness(1.06); }
+
+  .btn-sm {
+    padding: 4px 10px;
+    min-height: 30px;
+    font-size: 12px;
+  }
+
+  .view { display: none; }
+  .view.active { display: block; }
+  .hidden { display: none !important; }
+
+  /* --- Clean, Spacious Studio Layout --- */
+  .studio {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 28px 24px 140px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 368px;
+    gap: 32px;
+    align-items: start;
+  }
+
+  .studio.panel-hidden {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .studio.panel-hidden .dock {
+    display: none;
+  }
+
+  .scene {
+    min-height: 76vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 48px;
+  }
+
+  .telemetry-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    align-self: flex-start;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .telemetry-pill strong { color: var(--text); }
+  .telemetry-pill .good { color: var(--good); }
+  .telemetry-pill .warn { color: var(--warn); }
+  .telemetry-pill .bad { color: var(--bad); }
+
+  .hero-block {
+    max-width: 600px;
+    padding: 26px 28px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+
+  .hero-block h1 {
+    margin: 0 0 10px;
+    font-size: clamp(24px, 3vw, 34px);
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+  }
+
+  .hero-block p {
+    margin: 0 0 18px;
+    color: var(--muted);
+    font-size: 14.5px;
+  }
+
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .sample-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    max-width: 680px;
+  }
+
+  .sample-card {
+    padding: 18px 20px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+
+  .sample-card h2 {
+    margin: 0 0 6px;
+    font-size: 14.5px;
+    font-weight: 700;
+  }
+
+  .sample-card p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .scene-footer-hint {
+    font-size: 12.5px;
+    color: var(--muted);
+    opacity: 0.8;
+  }
+
+  /* --- Compact Control Dock --- */
+  .dock {
+    position: sticky;
+    top: 66px;
+    max-height: calc(100vh - 86px);
+    overflow-y: auto;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    padding: 16px;
+    z-index: 30;
+  }
+
+  .dock-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .dock-head h2 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+
+  .preset-btn {
+    padding: 7px 6px;
+    min-height: 34px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .preset-btn:hover { border-color: var(--accent); }
+  .preset-btn.active {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: transparent;
+  }
+
+  .ctrl-group {
+    display: grid;
+    gap: 10px;
+    padding-bottom: 12px;
+  }
+
+  .ctrl-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+
+  .ctrl-val {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    margin: 0;
+    cursor: pointer;
+  }
+
+  select, input[type="text"] {
+    width: 100%;
+    padding: 5px 8px;
+    min-height: 32px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-solid);
+    color: var(--text);
+    font-size: 12.5px;
+  }
+
+  .color-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .color-line input[type="color"] {
+    width: 32px;
+    height: 32px;
+    padding: 2px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-solid);
+    cursor: pointer;
+  }
+
+  .swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1px solid var(--border-strong);
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .toggle-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    cursor: pointer;
+    min-height: 34px;
+  }
+
+  .toggle input {
+    accent-color: var(--accent);
+    margin: 0;
+    cursor: pointer;
+  }
+
+  /* Collapsible Advanced Drawer */
+  details.adv {
+    border-top: 1px solid var(--border);
+    padding: 10px 0;
+  }
+
+  details.adv > summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    user-select: none;
+  }
+
+  details.adv > summary::-webkit-details-marker { display: none; }
+  details.adv > summary::after { content: "+"; font-family: var(--mono); font-size: 14px; }
+  details.adv[open] > summary::after { content: "-"; }
+  details.adv[open] > summary { color: var(--text); margin-bottom: 10px; }
+
+  .adv-body {
+    display: grid;
+    gap: 10px;
+  }
+
+  /* Code Generator */
+  .code-box {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+  }
+
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .code-tabs {
+    display: inline-flex;
+    gap: 4px;
+  }
+
+  .code-tab {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    padding: 4px 8px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 28px;
+  }
+
+  .code-tab.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  .code-pre {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--code-bg);
+    color: #dbeafe;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.5;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    border: 1px solid rgba(148, 179, 214, 0.16);
+    max-height: 200px;
+  }
+
+  /* --- Side-by-Side Comparison View --- */
+  .compare-wrap {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 16px 20px 28px;
+  }
+
+  .compare-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    margin-bottom: 14px;
+  }
+
+  .cmp-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .cmp-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .compare-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  .pane {
+    display: flex;
+    flex-direction: column;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface-solid);
+  }
+
+  .pane-head {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .pane-title { margin: 0; font-size: 13.5px; font-weight: 700; }
+  .pane-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  .pane-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pstat-k { font-size: 10px; color: var(--muted); display: block; }
+  .pstat-v { font-size: 13px; font-weight: 700; }
+  .pstat-v.good { color: var(--good); }
+  .pstat-v.warn { color: var(--warn); }
+  .pstat-v.bad { color: var(--bad); }
+
+  .pane-note {
+    padding: 6px 14px;
+    font-size: 11.5px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .pane-note.bad { background: rgba(248, 113, 113, 0.11); }
+  .pane-note.good { background: rgba(52, 211, 153, 0.11); }
+
+  .cmp-frame {
+    width: 100%;
+    height: 520px;
+    border: 0;
+    display: block;
+    background: #08101d;
+  }
+
+  .diff-bar {
+    margin-top: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  @media (max-width: 980px) {
+    .studio { grid-template-columns: 1fr; padding-bottom: 80px; }
+    .dock { position: static; max-height: none; }
+    .compare-grid, .sample-pair { grid-template-columns: 1fr; }
+    .scene { min-height: auto; gap: 24px; }
+  }
+</style>
+
+<!-- Single drop-in script tag (no ESM, no build step) -->
+<script src="snowstorm-min.js" data-preset="gentle" data-accumulate=".snow-catch" data-reduced-motion="gentle"></script>
 </head>
-
-<body>
-
-<div id="lights">
- <!-- lights go here -->
-</div>
-
-<div id="container">
-
- <div id="content">
-
- <h1>Snowstorm: A JavaScript Snow Effect for HTML</h1>
- <p class="alt noTop">Bringing snow to the web since 2003. This version: 1.44.20131208</p>
-
- <p>
-  <a href="#" onclick="snowStorm.randomizeWind();return false">Change Wind</a> | <a href="#" onclick="snowStorm.stop();return false">Stop Snowing</a> | Bonus widget: <a href="lights/" onclick="if (document.location.protocol != 'http') this.href=this.href+'index.html'">Smash Christmas Lights</a>
- </p>
- <p id="special" class="special">(Note: Christmas Lights are incompatible with IE 6 because of PNG images.)</p>
-
- <h2>Let It Snow.</h2>
-
- <h3>So, you want JavaScript snow on your web site, eh?</h3>
- 
- <p class="first">Snowstorm is a JavaScript-driven snow effect that can be easily added to web pages. It is free for use, and easy to set up. A single JavaScript file provides the functionality required. No images are used for the snow effect.</p>
-
- <h3>I'd like to use this on my site.</h3>
-
- <p>This is all you need to get started:</p>
-
- <p>
-  <pre>&lt;script src="snowstorm.js"&gt;&lt;/script&gt;</pre>
- </p>
-
- <p>See this <a href="basic-example.html" title="Simple Snowstorm demo">basic example</a> for reference.</p>
-
- <h3>What kind of things can I customize?</h3>
-
- <p>You can adjust the snow speed, the amount of snow, the "wind", if and where it should stick (and if it should "melt"), and finally, whether the snow can react to the mouse moving (ie., "wind changes.") See <a href="#customizing" title="Customizing snow storm behaviour">Customizing Snowstorm</a> for more.</p>
-
- <h3>And the Christmas Lights?</h3>
-
- <p>The christmas lights are a separate experimental script which also has an <a href="lights/" onclick="if (document.location.protocol != 'http') this.href=this.href+'index.html'">example</a>. It is undocumented, but the script can be modified to taste if you're the adventurous type.</p>
-
- <h2 id="download">Download</h2>
- <p class="first">ZIP file, includes this demo page and source code.</p>
-
- <ul>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstormv144_20131208.zip">Snowstorm v1.44.20131208</a></li>
- </ul>
-
- <p>Also on Github: <a href="http://github.com/scottschiller/snowstorm/">github.com/scottschiller/snowstorm/</a></p>
-
- <h2 id="license">License</h2>
- <p class="first">Snowstorm is provided under a <a href="license.txt" title="Snowstorm BSD license">BSD license</a>.</p>
-
- <h2 id="technotes">Technical Notes</h2>
-
- <p class="first">Snowstorm works under modern browsers, and as far back as IE 6 - possibly even 5.5, if you can find a copy!</p>
- <p>If you are seeing snow as you read this, then the script is working as expected.</p>
-
- <h3>CPU Use</h3>
-
- <p class="first">Snowstorm can eat up a lot of CPU, even on modern computers, because of the number of elements being moved around the screen at once. The <a href="basic-example.html" title="Simple Snowstorm demo">basic example</a> may have notably lower CPU use as it doesn't include the christmas lights, and the page layout is much simpler. Consider raising the animation interval, and lowering the amount of snowflakes (active and max) to help reduce CPU use.</p>
-
- <p>Where supported, Snowstorm will attempt to use GPU-based hardware acceleration to draw and animate the snow. Having GPU acceleration can help in reducing CPU load.</p>
-
- <h3>Mobile Support</h3>
-
- <p>By default, mobile devices are excluded from the snow effect to be nice to their CPUs (and batteries.) If your local marketing department insists, <i>"This must work on mobile!"</i> despite being warned of the downsides, you can set <code style="white-space:nowrap">snowStorm.excludeMobile = false;</code> (or edit the snowstorm.js file directly) to enable Snowstorm on devices like the iPhone, iPad and Android phones etc. This demo page has the effect enabled for mobile devices.</p>
-
- <h2 id="howto">Implementation</h2>
-
- <p class="first">One JavaScript reference is required. Aside from customization, that's it!</p>
-
-<pre>
-&lt;script src="snowstorm.js"&gt;&lt;/script&gt;
-</pre>
-
- <p>Once you have snowstorm configured, you can use the optimized, minified version of the code (~40% smaller):</p>
-
- <p>
-  <pre>&lt;script src="snowstorm-min.js"&gt;&lt;/script&gt;</pre>
- </p>
-
- <h2 id="customizing">Customizing Snowstorm</h2>
-
- <p>Once you have Snowstorm running in your page, you can customize its properties either by editing the snowstorm.js file directly, or assigning new values to the snowStorm object after snowstorm.js has loaded.</p>
-
- <p>For example:</p>
-
-<pre>
-<span>&lt;!-- required snowstorm JS, default behaviour --&gt;</span>
-&lt;script src="snowstorm.js"&gt;&lt;/script&gt;
-
-<span>&lt;!-- now, we'll customize the snowStorm object --&gt;</span>
-&lt;script&gt;
-snowStorm.snowColor = '#99ccff'; <span>  // blue-ish snow!?</span>
-snowStorm.flakesMaxActive = 96;  <span>  // show more snow on screen at once</span>
-snowStorm.useTwinkleEffect = true; <span>// let the snow flicker in and out of view</span>
-&lt;/script&gt;
-</pre>
-
- <p>See this <a href="basic-example-customized.html" title="Snowstorm with custom options">customized example</a> in action.</p>
-
- <h2 id="properties">Configurable Properties</h2>
-
- <p class="first">Snowstorm can be fairly easily customized; some of the major properties are listed below.</p>
-
- <dl>
-
-  <dt><code>snowStorm.autoStart = true;</code></dt>
-  <dd>Whether the snow should start automatically or not.</dd>
-
-  <dt><code>snowStorm.animationInterval = 33;</code></dt>
-  <dd>Theoretical "milliseconds per frame" measurement. 20 = fast + smooth, but high CPU use. 50 = more conservative, but slower</dd>
-
-  <dt><code>snowStorm.flakeBottom = null;</code></dt>
-  <dd>Limits the "floor" (pixels) of the snow. If unspecified, snow will "stick" to the bottom of the browser window and persists through browser resize/scrolling.</dd>
-
-  <dt><code>snowStorm.flakesMax = 128;</code></dt>
-  <dd>Sets the maximum number of snowflakes that can exist on the screen at any given time.</dd>
-
-  <dt><code>snowStorm.flakesMaxActive = 64;</code></dt>
-  <dd>Sets the limit of "falling" snowflakes (ie. moving on the screen, thus considered to be active.)</dd>
-
-  <dt><code>snowStorm.followMouse = true;</code></dt>
-  <dd>Allows snow to move dynamically with the "wind", relative to the mouse's X (left/right) coordinates.</dd>
-
-  <dt><code>snowStorm.freezeOnBlur = true;</code></dt>
-  <dd>Stops the snow effect when the browser window goes out of focus, eg., user is in another tab. Saves CPU, nicer to user.</dd>
-
-  <dt><code>snowStorm.snowColor = '#fff';</code></dt>
-  <dd>Don't eat (or use?) yellow snow.</dd>
-
-  <dt><code>snowStorm.snowCharacter = '&bull;';</code></dt>
-  <dd>&amp;bull; (&bull;) = bullet. &amp;middot; entity (&middot;) is not used as it's square on some systems etc. Changing this may result in cropping of the character and may require flakeWidth/flakeHeight changes, so be careful.</dd>
-
-  <dt><code>snowStorm.snowStick = true;</code></dt>
-  <dd>Allows the snow to "stick" to the bottom of the window. When off, snow will never sit at the bottom.</dd>
-
-  <dt><code>snowStorm.targetElement = null;</code></dt>
-  <dd>An HTML element which snow will be appended to (default: document body.) Can be an element ID string eg. 'myDiv', or a DOM node reference. See <a href="target-element-relative-example.html">relative</a> and <a href="target-element-absolute-example.html">absolute</a>-positioned examples.</dd>
-
-  <dt><code>snowStorm.useMeltEffect = true;</code></dt>
-  <dd>When recycling fallen snow (or rarely, when falling), have it "melt" and fade out if browser supports it</dd>
-
-  <dt><code>snowStorm.useTwinkleEffect = true;</code></dt>
-  <dd>Allow snow to randomly "flicker" in and out of view while falling</dd>
-
-  <dt><code>snowStorm.usePositionFixed = false;</code></dt>
-  <dd>true = snow not affected by window scroll. may increase CPU load, disabled by default - if enabled, used only where supported.</dd>
-
-  <dt><code>snowStorm.vMaxX = 8;<br />snowStorm.vMaxY = 5;</code></dt>
-  <dd>Defines maximum X and Y velocities for the storm; a random value in this range is selected for each snowflake.</dd>
-
- </dl>
-
- <h2 id="methods">Methods</h2>
-
- <p>Snowstorm has a few basic methods for controlling the snow effect.</p>
-
- <dl>
-
-  <dt><code>snowStorm.randomizeWind()</code></dt>
-  <dd>Sets the wind speed with a random value relative to vMaxX and vMaxY properties.</dd>
-
-  <dt><code>snowStorm.freeze()</code></dt>
-  <dd>Stops the snow effect in place.</dd>
-
-  <dt><code>snowStorm.resume()</code></dt>
-  <dd>Continues snowing from a "frozen" state.</dd>
-
-  <dt><code>snowStorm.toggleSnow()</code></dt>
-  <dd>Enables or disables the snow effect depending on state, same as calling freeze() or resume().</dd>
-
-  <dt><code>snowStorm.stop()</code></dt>
-  <dd>Freezes and kills the snowstorm effect, and removes related event handlers. Snowstorm will not work properly if other methods are called after stop().</dd>
-
- </dl>
-
- <h2 id="versionhistory">Version History</h2>
-
- <h3 id="oldversions">Older versions</h3>
- <ul>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstormv144_20131125.zip">Snowstorm v1.44.20131125</a></li>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstormv144_20131111.zip">Snowstorm v1.44.20131111</a></li>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstormv143_20111201.zip">Snowstorm v1.43.20111201</a></li>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstormv142_20111120.zip">Snowstorm v1.42.20111120</a></li>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstormv141_20101113.zip">Snowstorm v1.41.20101113</a></li>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstormv14_20091115.zip">Snowstorm v1.4.20091115</a></li>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstormv13_20081215.zip">Snowstorm v1.3.20081215</a></li>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstormv13_20081208.zip">Snowstorm v1.3.20081208</a></li>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstorm_20041121a.zip">Snowstorm v1.2.20041121a</a></li>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstorm_20031218a.zip">Snowstorm v1.2.20031218a</a></li>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstorm_20031213a.zip">Snowstorm v1.2.20031213a</a></li>
-  <li><a href="http://www.schillmania.com/projects/snowstorm/snowstorm_20031206c.zip">Snowstorm v1.1.20031206c</a></li>
- </ul>
-
- <h3>1.44.20131208</h3>
- <ul>
-  <li>Added <code>usePixelPosition</code> to allow forcing of pixels for left/top positioning vs. percentage-based values.</li>
-  <li>Detect and force pixel-based positioning if <code>targetElement</code> is specified, or <code>body</code> is relatively-positioned.</li>
-  <li>Adjust positioning logic for <code>targetElement</code> case.</li>
- </ul>
-
-
- <h3>1.44.20131125</h3>
- <ul>
-  <li>Fixed regression where <code>flakeBottom</code> would result in snow not properly sticking.</li>
-  <li>Percent based left/right positioning is now applied in all browsers, making resizing better.</li>
- </ul>
-
- <h3>1.44.20131111</h3>
- <ul>
-  <li>GPU (hardware)-accelerated snow, where supported. Faster drawing, less load on CPU.</li>
-  <li>Percent-based bottom/right positioning of snow, rather than top/left-based pixel-based positioning (where supported.)</li>
-  <li>JSLint cleanup.</li>
-  <li>Fixed the color of christmas light fragments to match the lights, finally.</li>
-  <li>Design/layout tweaks, slightly more modern.</li>
- </ul>
-
- <h3>1.43.20111201</h3>
- <ul>
-  <li>ImageOptim-optimized image files (byte savings)</li>
-  <li>Added snowStorm.autoStart, for those who want to start snow at their own leisure</li>
-  <li>Additional Mobile check: Opera Mobile</li>
-  <li>cursor:default over snow (instead of text I-beam cursor)</li>
-  <li>meltFrame animation counter correction (possible JS error fix)</li>
- </ul>
-
- <h3>1.42.20111120</h3>
- <ul>
-  <li>Tweaked right margin for IE 9 under Windows 7, fixing horizontal scrollbar issue</li>
-  <li>Re-appeased the jslint gods</li>
- </ul>
-
- <h3>1.41.20101113</h3>
- <ul>
-  <li>Added formal BSD license (project was previously "free for any use.")</li>
-  <li>Modernized event add/remove handlers, wait for window.onload() before starting</li>
-  <li>New excludeMobile option, ignore iPhone etc. by default (high CPU use on mobile is evil for both CPU, and batteries.)</li>
-  <li>New freezeOnBlur option, allow control of previously-hardcoded behaviour</li>
-  <li>Focus-based freezeOnBlur now works under IE 6, too</li>
-  <li>Code cleanup, now passes updated (more-strict) jslint validation</li>
- </ul>
-
- <h3>1.4.20091115</h3>
- <ul>
-  <li>Text-based snow (and color options) using "bullet" HTML entity &bull; .. no more images!</li>
-  <li>New snowMelt effect, resize + fade where supported</li>
-  <li>New twinkle effect (like stars)</li>
-  <li>New animationInterval, usePositionFixed, snowColor attributes, common attributes now public on snowStorm object eg. snowStorm.stick = true;</li>
-  <li>Code passes jslint validation (2009-10-04 edition, default settings)</li>
-  <li>Removed "collect" feature, somewhat-buggy and nobody used it</li>
-  <li>Fixed sticky/recycle behaviour</li>
- </ul>
-
- <h3>1.3.20081215</h3>
- <ul>
-  <li>IE doctype rendering tweak: position:absolute used for "BackCompat" (HTML 4 transitional) DOCTYPE in IE.</li>
-  <li>Fixed an annoying horizontal scrollbar positioning-related bug with wind affecting snow near the right edge.</li>
- </ul>
-
- <h3>1.3.20081208</h3>
- <ul>
-  <li>New snowStick (snow stickiness) and followMouse (dynamic wind) options.</li>
-  <li>Four years later, we still have IE 6 and can't use position:fixed globally for "sticky" snow, but we're really close.</li>
-  <li>Position:fixed used for all more modern browsers.</li>
-  <li>Improved distribution of initial snow dump, new recycling.</li>
-  <li>Focus/blur events (minus IE) for graceful pausing of snow, sparing user's CPU when window not in focus.</li>
-  <li>Bonus smashable christmas lights demo, using <a href="http://schillmania.com/projects/soundmanager2/" title="JavaScript Sound api, play mp3s with JavaScript">SoundManager 2</a> and <a href="http://developer.yahoo.com/yui/" title="Yahoo! User Interface Library">YUI</a> DOM/Event libraries</li>
-  <li>Cleaner, simplified event code, removal of old PNG wrapper stuff.</li>
- </ul>
-
- <h3>1.2.20041121a</h3>
- <ul>
-  <li>Script moved into one file (snowstorm.js) for simplicity</li>
-  <li>addEventHandler and PNG support functions updated</li>
- </ul>
-
- <h3>1.2.20031218a</h3>
- <ul>
-  <li>Opera 7 ("O7") support added.. I think.</li>
-  <li>Improved initialization speed (less snowflake objects on startup)</li>
-  <li>Err.. That's about it.</li>
- </ul>
-
- <h3>1.2.20031213a</h3>
- <ul>
-  <li>Netscape 6.x "sticky" snow behavior fixed (now works)</li>
-  <li>IE:mac bug event handler bug fixed (script should now work)</li>
-  <li>Snow collection feature added</li>
-  <li>Snowflake speed is relative to size (Cheap pseudo-3D effect)</li>
- </ul>
-
- <h3>1.1.20031206c</h3>
- <ul>
-  <li>Initial release</li>
- </ul>
-
- <h2 id="feedback">Feedback</h2>
- <h3>Comments, suggestions, questions, criticism?</h3>
- <p class="first">
-   A few contact options are available. <a href="http://schillmania.com/content/react/contact/" title="Scott Schiller's contact information">Get in touch</a> via email or IM.
- </p>
-
- <h2 id="elsewhere">Elsewhere On The Internets</h2>
- <p class="first">
-  This is a side project by Scott Schiller. Wacky DHTML/JavaScript experiments and other nonsense can be found at <a href="http://www.schillmania.com/" title="Scott's personal experimental DHTML site">schillmania.com</a>.
- </p>
-
- </div>
-
-</div>
-
-<!-- stats/counter stuff for my web site. You don't need this for the snow effect to work. -->
-<script type="text/javascript" src="http://include.reinvigorate.net/re_.js"></script>
-<script type="text/javascript">
-try {
-reinvigorate.track("vq4zg-s08a9v69iv");
-} catch(err) {}
+<body class="theme-dark">
+
+  <header class="topbar">
+    <div class="brand">
+      <h1 class="brand-title">Snowstorm</h1>
+      <span class="brand-ver">v2.0 · drop-in script</span>
+    </div>
+
+    <nav class="mode-tabs" role="tablist" aria-label="Demo views">
+      <button type="button" class="mode-tab active" id="tabStudio" role="tab" aria-selected="true" aria-controls="studioView">
+        Studio
+      </button>
+      <button type="button" class="mode-tab" id="tabCompare" role="tab" aria-selected="false" aria-controls="compareView">
+        Compare v1 vs v2
+      </button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="seg-group" role="group" aria-label="Page background">
+        <button type="button" class="seg-btn active" data-theme="dark">Night</button>
+        <button type="button" class="seg-btn" data-theme="light">Light</button>
+        <button type="button" class="seg-btn" data-theme="dusk">Dusk</button>
+      </div>
+      <button type="button" class="btn btn-sm" id="btnToggleSnow">Pause</button>
+      <button type="button" class="btn btn-sm" id="btnTogglePanel">Hide Panel</button>
+    </div>
+  </header>
+
+  <!-- ================= STUDIO VIEW ================= -->
+  <main id="studioView" class="view active">
+    <div class="studio" id="studioLayout">
+
+      <div class="scene">
+        <div class="telemetry-pill" aria-live="polite">
+          <span><strong class="good" id="stFps">--</strong> fps</span>
+          <span><strong id="stDraw">--</strong> ms</span>
+          <span><strong id="stFlakes">--</strong> flakes</span>
+          <span><strong class="good" id="stDom">1 &lt;canvas&gt;</strong></span>
+          <span id="stContrast">Dark</span>
+        </div>
+
+        <section class="hero-block snow-catch">
+          <h1>Drop-in Canvas snow for any web page</h1>
+          <p>
+            One <code>&lt;script&gt;</code> tag, zero dependencies, full backwards compatibility with 2013
+            <code>snowStorm.*</code> configs. Tune the options on the right and copy the embed snippet.
+          </p>
+          <div class="hero-actions">
+            <button type="button" class="btn btn-primary" id="btnShakeAll">Shake snow</button>
+            <button type="button" class="btn" id="btnClearDrifts">Clear drifts</button>
+            <button type="button" class="btn" id="btnBurstCenter">Snow burst</button>
+            <button type="button" class="btn" id="btnGoCompare">Compare v1 vs v2</button>
+          </div>
+        </section>
+
+        <div class="sample-pair">
+          <article class="sample-card snow-catch">
+            <h2>Snow caps on elements</h2>
+            <p>Flakes gently dust the top edge of matched elements (<code>.snow-catch</code>). Click or brush across a card to shake snow loose.</p>
+          </article>
+          <article class="sample-card snow-catch">
+            <h2>Interactive physics</h2>
+            <p>Move your pointer to swirl flakes, wipe through the bottom snowdrift, or switch to Light theme to test auto-contrast.</p>
+          </article>
+        </div>
+
+        <div class="scene-footer-hint">
+          Move your cursor along the bottom edge to carve through the snowdrift.
+        </div>
+      </div>
+
+      <!-- COMPACT FLOATING CONTROL DOCK -->
+      <aside class="dock" aria-label="Snowstorm controls">
+        <div class="dock-head">
+          <h2>Controls</h2>
+          <button type="button" class="btn btn-sm" id="btnReset">Reset</button>
+        </div>
+
+        <div class="preset-grid" role="group" aria-label="Weather presets">
+          <button type="button" class="preset-btn active" data-preset="gentle">Gentle</button>
+          <button type="button" class="preset-btn" data-preset="bokeh">Bokeh</button>
+          <button type="button" class="preset-btn" data-preset="blizzard">Blizzard</button>
+          <button type="button" class="preset-btn" data-preset="crystal">Crystal</button>
+          <button type="button" class="preset-btn" data-preset="retro">Retro</button>
+          <button type="button" class="preset-btn" data-preset="sakura">Sakura</button>
+        </div>
+
+        <div class="ctrl-group">
+          <div>
+            <div class="ctrl-label"><label for="optFlakes">Flakes</label><span class="ctrl-val" id="valFlakes">180</span></div>
+            <input type="range" id="optFlakes" min="20" max="1500" step="10" value="180">
+          </div>
+
+          <div class="two-col">
+            <div>
+              <div class="ctrl-label"><label for="optSpeed">Speed</label><span class="ctrl-val" id="valSpeed">1.00</span></div>
+              <input type="range" id="optSpeed" min="0.2" max="3.0" step="0.05" value="1.0">
+            </div>
+            <div>
+              <div class="ctrl-label"><label for="optWind">Wind</label><span class="ctrl-val" id="valWind">0.30</span></div>
+              <input type="range" id="optWind" min="-4.0" max="4.0" step="0.1" value="0.3">
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div>
+              <div class="ctrl-label"><label for="optShape">Shape</label></div>
+              <select id="optShape">
+                <option value="mixed">mixed</option>
+                <option value="soft">soft / bokeh</option>
+                <option value="crystal">crystal</option>
+                <option value="pixel">pixel (8-bit)</option>
+                <option value="sakura">sakura</option>
+                <option value="character">character</option>
+              </select>
+            </div>
+            <div>
+              <div class="ctrl-label"><label for="optMouse">Mouse</label></div>
+              <select id="optMouse">
+                <option value="vortex">vortex</option>
+                <option value="repel">repel</option>
+                <option value="wind">wind</option>
+                <option value="none">none</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="hidden" id="charRow">
+            <div class="ctrl-label"><label for="optChar">Characters (comma-separated)</label></div>
+            <input type="text" id="optChar" value="❄,❅,❆" placeholder="❄,❅,❆ or *">
+          </div>
+
+          <div>
+            <div class="ctrl-label"><label for="optColor">Color</label><span class="ctrl-val" id="valColor">#ffffff</span></div>
+            <div class="color-line">
+              <input type="color" id="optColor" value="#ffffff">
+              <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="White"></button>
+              <button type="button" class="swatch" data-color="#99ccff" style="background:#99ccff" title="Ice blue"></button>
+              <button type="button" class="swatch" data-color="#ffb7c5" style="background:#ffb7c5" title="Sakura"></button>
+              <button type="button" class="swatch" data-color="#fde68a" style="background:#fde68a" title="Warm gold"></button>
+            </div>
+          </div>
+
+          <div class="toggle-grid">
+            <label class="toggle"><input type="checkbox" id="optDrifts" checked> Bottom drifts</label>
+            <label class="toggle"><input type="checkbox" id="optAccumulate" checked> Element caps</label>
+            <label class="toggle"><input type="checkbox" id="optBokeh" checked> Depth bokeh</label>
+            <label class="toggle"><input type="checkbox" id="optFrostToggle"> Frost corners</label>
+          </div>
+        </div>
+
+        <details class="adv">
+          <summary>Advanced options</summary>
+          <div class="adv-body">
+            <div class="two-col">
+              <div>
+                <div class="ctrl-label"><label for="optMinSize">Min size</label><span class="ctrl-val" id="valMinSize">1.6</span></div>
+                <input type="range" id="optMinSize" min="0.8" max="6" step="0.2" value="1.6">
+              </div>
+              <div>
+                <div class="ctrl-label"><label for="optMaxSize">Max size</label><span class="ctrl-val" id="valMaxSize">9.0</span></div>
+                <input type="range" id="optMaxSize" min="3" max="18" step="0.5" value="9.0">
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div>
+                <div class="ctrl-label"><label for="optSway">Sway</label><span class="ctrl-val" id="valSway">1.00</span></div>
+                <input type="range" id="optSway" min="0" max="2.5" step="0.05" value="1.0">
+              </div>
+              <div>
+                <div class="ctrl-label"><label for="optGusts">Wind gusts</label><span class="ctrl-val" id="valGusts">0.55</span></div>
+                <input type="range" id="optGusts" min="0" max="2.5" step="0.05" value="0.55">
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div>
+                <div class="ctrl-label"><label for="optGlint">Glint</label><span class="ctrl-val" id="valGlint">0.30</span></div>
+                <input type="range" id="optGlint" min="0" max="1" step="0.05" value="0.3">
+              </div>
+              <div>
+                <div class="ctrl-label"><label for="optFrost">Frost level</label><span class="ctrl-val" id="valFrost">0.00</span></div>
+                <input type="range" id="optFrost" min="0" max="1" step="0.05" value="0">
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div>
+                <div class="ctrl-label"><label for="optDriftHeight">Drift height</label><span class="ctrl-val" id="valDriftHeight">44 px</span></div>
+                <input type="range" id="optDriftHeight" min="12" max="90" step="2" value="44">
+              </div>
+              <div>
+                <div class="ctrl-label"><label for="optMelt">Melt rate</label><span class="ctrl-val" id="valMelt">0.38</span></div>
+                <input type="range" id="optMelt" min="0" max="2.0" step="0.05" value="0.38">
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div>
+                <div class="ctrl-label"><label for="optContrast">Contrast</label></div>
+                <select id="optContrast">
+                  <option value="auto">auto</option>
+                  <option value="dark">dark</option>
+                  <option value="light">light</option>
+                  <option value="none">none</option>
+                </select>
+              </div>
+              <div>
+                <div class="ctrl-label"><label for="optParallax">Parallax</label><span class="ctrl-val" id="valParallax">0.45</span></div>
+                <input type="range" id="optParallax" min="0" max="1.2" step="0.05" value="0.45">
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div>
+                <div class="ctrl-label"><label for="optReduced">Reduced motion</label></div>
+                <select id="optReduced">
+                  <option value="gentle">gentle</option>
+                  <option value="pause">pause</option>
+                  <option value="false">ignore</option>
+                </select>
+              </div>
+              <div style="display:flex;align-items:flex-end;">
+                <label class="toggle" style="width:100%"><input type="checkbox" id="optSimReduced"> Simulate RM</label>
+              </div>
+            </div>
+
+            <div class="toggle-grid">
+              <label class="toggle"><input type="checkbox" id="optDepth" checked> 3D depth</label>
+              <label class="toggle"><input type="checkbox" id="optClickBurst" checked> Click burst</label>
+              <label class="toggle"><input type="checkbox" id="optDriftWipe" checked> Drift wipe</label>
+              <button type="button" class="btn btn-sm" id="btnApplyLegacyConfig">Test v1.44 API</button>
+            </div>
+          </div>
+        </details>
+
+        <div class="code-box">
+          <div class="code-head">
+            <div class="code-tabs" role="tablist" aria-label="Snippet format">
+              <button type="button" class="code-tab active" data-code-tab="attr">data-*</button>
+              <button type="button" class="code-tab" data-code-tab="js">JS</button>
+              <button type="button" class="code-tab" data-code-tab="legacy">Legacy v1</button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btnCopyCode">Copy</button>
+          </div>
+          <pre class="code-pre" id="codeOutput"></pre>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- ================= SIDE-BY-SIDE COMPARISON ================= -->
+  <section id="compareView" class="view" aria-label="Side-by-side comparison">
+    <div class="compare-wrap">
+      <div class="compare-bar">
+        <div class="cmp-group">
+          <span class="cmp-label">Flakes:</span>
+          <div class="seg-group" role="group" aria-label="Flake count">
+            <button type="button" class="seg-btn" data-cmp-flakes="64">64 (2013)</button>
+            <button type="button" class="seg-btn active" data-cmp-flakes="180">180</button>
+            <button type="button" class="seg-btn" data-cmp-flakes="450">450</button>
+            <button type="button" class="seg-btn" data-cmp-flakes="900">900</button>
+            <button type="button" class="seg-btn" data-cmp-flakes="1400">1400</button>
+          </div>
+        </div>
+
+        <div class="cmp-group">
+          <span class="cmp-label">v2 Preset:</span>
+          <select id="cmpPreset" style="width:auto;min-width:104px;">
+            <option value="gentle">gentle</option>
+            <option value="bokeh">bokeh</option>
+            <option value="blizzard">blizzard</option>
+            <option value="crystal">crystal</option>
+            <option value="retro">retro</option>
+          </select>
+        </div>
+
+        <div class="cmp-group">
+          <label class="toggle" style="min-height:30px;padding:4px 8px;"><input type="checkbox" id="cmpStick" checked> Accumulation</label>
+          <label class="toggle" style="min-height:30px;padding:4px 8px;"><input type="checkbox" id="cmpTwinkle"> Twinkle</label>
+          <label class="toggle" style="min-height:30px;padding:4px 8px;"><input type="checkbox" id="cmpFollow" checked> Mouse</label>
+          <label class="toggle" style="min-height:30px;padding:4px 8px;"><input type="checkbox" id="cmpSyncPointer" checked> Sync pointer</label>
+        </div>
+      </div>
+
+      <div class="compare-grid">
+        <div class="pane">
+          <div class="pane-head">
+            <div>
+              <h2 class="pane-title">Legacy Snowstorm v1.44 (2013)</h2>
+              <div class="pane-sub">snowstorm-legacy.js · DOM &lt;div&gt;&amp;bull;&lt;/div&gt;</div>
+            </div>
+          </div>
+          <div class="pane-stats">
+            <div><span class="pstat-k">FPS</span><span class="pstat-v" id="legFps">--</span></div>
+            <div><span class="pstat-k">Frame</span><span class="pstat-v" id="legFrame">-- ms</span></div>
+            <div><span class="pstat-k">JS Loop</span><span class="pstat-v" id="legDraw">-- ms</span></div>
+            <div><span class="pstat-k">DOM Nodes</span><span class="pstat-v" id="legDom">--</span></div>
+          </div>
+          <div class="pane-note bad" id="legHygiene">
+            <span>Inspecting window...</span>
+            <span>No deltaTime · No auto-contrast</span>
+          </div>
+          <iframe id="iframeLegacy" class="cmp-frame" title="Legacy Snowstorm v1.44"></iframe>
+        </div>
+
+        <div class="pane">
+          <div class="pane-head">
+            <div>
+              <h2 class="pane-title">Snowstorm v2.0</h2>
+              <div class="pane-sub">snowstorm-min.js · Canvas 2D + Sprite Atlas</div>
+            </div>
+            <button type="button" class="btn btn-sm" id="btnCmpClearV2">Clear drifts</button>
+          </div>
+          <div class="pane-stats">
+            <div><span class="pstat-k">FPS</span><span class="pstat-v" id="v2Fps">--</span></div>
+            <div><span class="pstat-k">Frame</span><span class="pstat-v" id="v2Frame">-- ms</span></div>
+            <div><span class="pstat-k">Draw</span><span class="pstat-v" id="v2Draw">-- ms</span></div>
+            <div><span class="pstat-k">DOM Nodes</span><span class="pstat-v good" id="v2Dom">1</span></div>
+          </div>
+          <div class="pane-note good" id="v2Hygiene">
+            <span>Inspecting window...</span>
+            <span>deltaTime · Retina · Auto-contrast · DOM caps</span>
+          </div>
+          <iframe id="iframeV2" class="cmp-frame" title="Snowstorm v2.0"></iframe>
+        </div>
+      </div>
+
+      <div class="diff-bar">
+        <span id="diffDom">DOM: waiting...</span>
+        <span id="diffFps">FPS: waiting...</span>
+        <span id="diffDraw">Frame work: waiting...</span>
+      </div>
+    </div>
+  </section>
+
+<script>
+(function () {
+  'use strict';
+
+  var DEFAULTS = Snowstorm.DEFAULTS;
+  var PRESETS = Snowstorm.PRESETS;
+
+  var state = {
+    mode: 'studio',
+    theme: 'dark',
+    codeTab: 'attr',
+    preset: 'gentle',
+    flakes: 180,
+    shape: 'mixed',
+    color: '#ffffff',
+    contrastMode: 'auto',
+    minSize: 1.6,
+    maxSize: 9.0,
+    glint: 0.3,
+    frostVignette: 0,
+    depth: true,
+    bokeh: true,
+    speed: 1.0,
+    sway: 1.0,
+    wind: 0.3,
+    windGusts: 0.55,
+    mouseInteraction: 'vortex',
+    scrollParallax: 0.45,
+    clickBurst: true,
+    driftWipe: true,
+    drifts: true,
+    accumulateOn: '.snow-catch',
+    driftMaxHeight: 44,
+    driftMeltRate: 0.38,
+    snowCharacter: '❄,❅,❆',
+    respectReducedMotion: 'gentle',
+    simulateReducedMotion: false
+  };
+
+  var cmpState = {
+    mounted: false,
+    reloadSeq: 1,
+    flakes: 180,
+    preset: 'gentle',
+    stick: true,
+    twinkle: false,
+    follow: true,
+    syncPointer: true,
+    lastLegacy: null,
+    lastV2: null
+  };
+
+  function $(id) { return document.getElementById(id); }
+
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.body.classList.remove('theme-dark', 'theme-light', 'theme-dusk');
+    document.body.classList.add('theme-' + theme);
+
+    var btns = document.querySelectorAll('[data-theme]');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', btns[i].getAttribute('data-theme') === theme);
+    }
+
+    if (window.snowStorm && state.mode === 'studio') {
+      snowStorm.configure({ contrastMode: state.contrastMode });
+    }
+    if (cmpState.mounted) {
+      postToFrame($('iframeLegacy'), { type: 'theme', theme: theme });
+      postToFrame($('iframeV2'), { type: 'theme', theme: theme });
+    }
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    var isStudio = mode === 'studio';
+    $('studioView').classList.toggle('active', isStudio);
+    $('compareView').classList.toggle('active', !isStudio);
+    $('tabStudio').classList.toggle('active', isStudio);
+    $('tabCompare').classList.toggle('active', !isStudio);
+    $('tabStudio').setAttribute('aria-selected', String(isStudio));
+    $('tabCompare').setAttribute('aria-selected', String(!isStudio));
+    $('btnTogglePanel').classList.toggle('hidden', !isStudio);
+    $('btnToggleSnow').classList.toggle('hidden', !isStudio);
+
+    if (isStudio) {
+      unmountComparisonFrames();
+      if (window.snowStorm) {
+        snowStorm.show();
+        snowStorm.resume();
+        $('btnToggleSnow').textContent = 'Pause';
+      }
+    } else {
+      if (window.snowStorm) snowStorm.stop();
+      mountComparisonFrames(true);
+    }
+  }
+
+  function pushStateToSnowstorm() {
+    if (!window.snowStorm) return;
+    var colorVal = state.preset === 'sakura' && state.color === '#ffb7c5'
+      ? PRESETS.sakura.color
+      : state.color;
+
+    snowStorm.configure({
+      flakes: state.flakes,
+      shape: state.shape,
+      color: colorVal,
+      snowColor: state.color,
+      contrastMode: state.contrastMode,
+      minSize: state.minSize,
+      maxSize: state.maxSize,
+      glint: state.glint,
+      frostVignette: state.frostVignette,
+      depth: state.depth,
+      bokeh: state.bokeh,
+      speed: state.speed,
+      sway: state.sway,
+      wind: state.wind,
+      windGusts: state.windGusts,
+      mouseInteraction: state.mouseInteraction,
+      scrollParallax: state.scrollParallax,
+      clickBurst: state.clickBurst,
+      driftWipe: state.driftWipe,
+      drifts: state.drifts,
+      accumulateOn: state.accumulateOn,
+      driftMaxHeight: state.driftMaxHeight,
+      driftMeltRate: state.driftMeltRate,
+      snowCharacter: state.shape === 'character' ? state.snowCharacter : '&bull;',
+      respectReducedMotion: state.respectReducedMotion,
+      simulateReducedMotion: state.simulateReducedMotion
+    });
+    updateCodeOutput();
+  }
+
+  function syncControlsFromState() {
+    $('optFlakes').value = state.flakes;
+    $('valFlakes').textContent = state.flakes;
+    $('optShape').value = state.shape;
+    $('optContrast').value = state.contrastMode;
+    $('charRow').classList.toggle('hidden', state.shape !== 'character');
+    $('optChar').value = state.snowCharacter;
+    $('optColor').value = state.color;
+    $('valColor').textContent = state.color;
+    $('optMinSize').value = state.minSize;
+    $('valMinSize').textContent = state.minSize.toFixed(1);
+    $('optMaxSize').value = state.maxSize;
+    $('valMaxSize').textContent = state.maxSize.toFixed(1);
+    $('optGlint').value = state.glint;
+    $('valGlint').textContent = state.glint.toFixed(2);
+    $('optFrost').value = state.frostVignette;
+    $('valFrost').textContent = state.frostVignette.toFixed(2);
+    $('optFrostToggle').checked = state.frostVignette > 0.05;
+    $('optDepth').checked = state.depth;
+    $('optBokeh').checked = state.bokeh;
+    $('optSpeed').value = state.speed;
+    $('valSpeed').textContent = state.speed.toFixed(2);
+    $('optSway').value = state.sway;
+    $('valSway').textContent = state.sway.toFixed(2);
+    $('optWind').value = state.wind;
+    $('valWind').textContent = state.wind.toFixed(2);
+    $('optGusts').value = state.windGusts;
+    $('valGusts').textContent = state.windGusts.toFixed(2);
+    $('optMouse').value = state.mouseInteraction;
+    $('optParallax').value = state.scrollParallax;
+    $('valParallax').textContent = state.scrollParallax.toFixed(2);
+    $('optClickBurst').checked = state.clickBurst;
+    $('optDriftWipe').checked = state.driftWipe;
+    $('optDrifts').checked = state.drifts;
+    $('optAccumulate').checked = Boolean(state.accumulateOn);
+    $('optDriftHeight').value = state.driftMaxHeight;
+    $('valDriftHeight').textContent = state.driftMaxHeight + ' px';
+    $('optMelt').value = state.driftMeltRate;
+    $('valMelt').textContent = state.driftMeltRate.toFixed(2);
+    $('optReduced').value = state.respectReducedMotion === false ? 'false' : state.respectReducedMotion;
+    $('optSimReduced').checked = state.simulateReducedMotion;
+
+    var pBtns = document.querySelectorAll('[data-preset]');
+    for (var i = 0; i < pBtns.length; i++) {
+      pBtns[i].classList.toggle('active', pBtns[i].getAttribute('data-preset') === state.preset);
+    }
+  }
+
+  function applyPreset(presetName) {
+    var p = PRESETS[presetName];
+    if (!p) return;
+    state.preset = presetName;
+    state.flakes = p.flakes;
+    state.shape = p.shape;
+    state.color = Array.isArray(p.color) ? p.color[1] || p.color[0] : p.color;
+    state.depth = p.depth;
+    state.bokeh = p.bokeh;
+    state.minSize = p.minSize;
+    state.maxSize = p.maxSize;
+    state.speed = p.speed;
+    state.wind = p.wind;
+    state.windGusts = p.windGusts;
+    state.sway = p.sway;
+    state.glint = p.glint;
+    state.frostVignette = p.frostVignette;
+    state.drifts = p.drifts;
+    state.driftMaxHeight = p.driftMaxHeight;
+    syncControlsFromState();
+    pushStateToSnowstorm();
+  }
+
+  function diffFromBase(base) {
+    var d = {};
+    var checkNum = function (k, eps) {
+      if (Math.abs(state[k] - base[k]) > (eps || 0.001)) d[k] = state[k];
+    };
+    checkNum('flakes', 0.5);
+    if (state.shape !== base.shape) d.shape = state.shape;
+    var baseColor = Array.isArray(base.color) ? (base.color[1] || base.color[0]) : (base.color || '#ffffff');
+    if (state.color.toLowerCase() !== baseColor.toLowerCase()) d.color = state.color;
+    if (state.contrastMode !== DEFAULTS.contrastMode) d.contrastMode = state.contrastMode;
+    checkNum('minSize', 0.05);
+    checkNum('maxSize', 0.05);
+    checkNum('glint', 0.01);
+    checkNum('frostVignette', 0.01);
+    if (state.depth !== base.depth) d.depth = state.depth;
+    if (state.bokeh !== base.bokeh) d.bokeh = state.bokeh;
+    checkNum('speed', 0.01);
+    checkNum('sway', 0.01);
+    checkNum('wind', 0.01);
+    checkNum('windGusts', 0.01);
+    if (state.mouseInteraction !== DEFAULTS.mouseInteraction) d.mouseInteraction = state.mouseInteraction;
+    checkNum('scrollParallax', 0.01);
+    if (state.clickBurst !== DEFAULTS.clickBurst) d.clickBurst = state.clickBurst;
+    if (state.driftWipe !== DEFAULTS.driftWipe) d.driftWipe = state.driftWipe;
+    if (state.drifts !== base.drifts) d.drifts = state.drifts;
+    if (state.drifts && Math.abs(state.driftMaxHeight - base.driftMaxHeight) > 0.5) d.driftMaxHeight = state.driftMaxHeight;
+    if (Math.abs(state.driftMeltRate - DEFAULTS.driftMeltRate) > 0.01) d.driftMeltRate = state.driftMeltRate;
+    if (state.accumulateOn) d.accumulateOn = state.accumulateOn;
+    if (state.shape === 'character' && state.snowCharacter) d.snowCharacter = state.snowCharacter;
+    if (state.respectReducedMotion !== DEFAULTS.respectReducedMotion) d.respectReducedMotion = state.respectReducedMotion;
+    return d;
+  }
+
+  function updateCodeOutput() {
+    var base = Object.assign({}, DEFAULTS, PRESETS[state.preset] || {});
+    var diff = diffFromBase(base);
+    var out = '';
+
+    if (state.codeTab === 'attr') {
+      var attrMap = {
+        flakes: 'data-flakes',
+        shape: 'data-shape',
+        color: 'data-color',
+        contrastMode: 'data-contrast',
+        minSize: 'data-min-size',
+        maxSize: 'data-max-size',
+        glint: 'data-glint',
+        frostVignette: 'data-frost',
+        depth: 'data-depth',
+        bokeh: 'data-bokeh',
+        speed: 'data-speed',
+        sway: 'data-sway',
+        wind: 'data-wind',
+        windGusts: 'data-gusts',
+        mouseInteraction: 'data-mouse',
+        scrollParallax: 'data-parallax',
+        clickBurst: 'data-click-burst',
+        driftWipe: 'data-drift-wipe',
+        drifts: 'data-drifts',
+        driftMaxHeight: 'data-drift-height',
+        driftMeltRate: 'data-drift-melt-rate',
+        accumulateOn: 'data-accumulate',
+        snowCharacter: 'data-character',
+        respectReducedMotion: 'data-reduced-motion'
+      };
+      var attrs = ['src="snowstorm-min.js"'];
+      if (state.preset && state.preset !== 'gentle') {
+        attrs.push('data-preset="' + state.preset + '"');
+      }
+      var keys = Object.keys(diff);
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        if (attrMap[k]) attrs.push(attrMap[k] + '="' + String(diff[k]) + '"');
+      }
+      out = attrs.length <= 3
+        ? '<script ' + attrs.join(' ') + '><\/script>'
+        : '<script\n  ' + attrs.join('\n  ') + '\n><\/script>';
+    } else if (state.codeTab === 'js') {
+      var obj = {};
+      if (state.preset && state.preset !== 'gentle') obj.preset = state.preset;
+      var dk = Object.keys(diff);
+      for (var j = 0; j < dk.length; j++) obj[dk[j]] = diff[dk[j]];
+      out = Object.keys(obj).length === 0
+        ? '<script src="snowstorm-min.js"><\/script>'
+        : '<script src="snowstorm-min.js"><\/script>\n<script>\n  snowStorm.configure(' +
+          JSON.stringify(obj, null, 2).replace(/"([a-zA-Z0-9_]+)":/g, '$1:') + ');\n<\/script>';
+    } else {
+      var lines = [
+        '<script src="snowstorm-min.js"><\/script>',
+        '<script>',
+        '  // Classic v1.44 syntax (fully supported on v2)',
+        '  snowStorm.snowColor = \'' + state.color + '\';',
+        '  snowStorm.flakesMaxActive = ' + state.flakes + ';',
+        '  snowStorm.snowStick = ' + String(state.drifts) + ';',
+        '  snowStorm.useTwinkleEffect = ' + String(state.glint >= 0.45) + ';',
+        '  snowStorm.followMouse = ' + String(state.mouseInteraction !== 'none') + ';'
+      ];
+      if (state.shape === 'character' && state.snowCharacter) {
+        lines.push('  snowStorm.snowCharacter = \'' + state.snowCharacter.replace(/'/g, "\\'") + '\';');
+      }
+      lines.push('<\/script>');
+      out = lines.join('\n');
+    }
+
+    $('codeOutput').textContent = out;
+  }
+
+  function bindRange(id, stateKey, valId, fmt) {
+    $(id).addEventListener('input', function () {
+      state[stateKey] = parseFloat(this.value);
+      if (valId) $(valId).textContent = fmt ? fmt(state[stateKey]) : String(state[stateKey]);
+      if (stateKey === 'frostVignette') $('optFrostToggle').checked = state.frostVignette > 0.05;
+      pushStateToSnowstorm();
+    });
+  }
+
+  bindRange('optFlakes', 'flakes', 'valFlakes', function (v) { return String(Math.round(v)); });
+  bindRange('optMinSize', 'minSize', 'valMinSize', function (v) { return v.toFixed(1); });
+  bindRange('optMaxSize', 'maxSize', 'valMaxSize', function (v) { return v.toFixed(1); });
+  bindRange('optGlint', 'glint', 'valGlint', function (v) { return v.toFixed(2); });
+  bindRange('optFrost', 'frostVignette', 'valFrost', function (v) { return v.toFixed(2); });
+  bindRange('optSpeed', 'speed', 'valSpeed', function (v) { return v.toFixed(2); });
+  bindRange('optSway', 'sway', 'valSway', function (v) { return v.toFixed(2); });
+  bindRange('optWind', 'wind', 'valWind', function (v) { return v.toFixed(2); });
+  bindRange('optGusts', 'windGusts', 'valGusts', function (v) { return v.toFixed(2); });
+  bindRange('optParallax', 'scrollParallax', 'valParallax', function (v) { return v.toFixed(2); });
+  bindRange('optDriftHeight', 'driftMaxHeight', 'valDriftHeight', function (v) { return Math.round(v) + ' px'; });
+  bindRange('optMelt', 'driftMeltRate', 'valMelt', function (v) { return v.toFixed(2); });
+
+  $('optFrostToggle').addEventListener('change', function () {
+    state.frostVignette = this.checked ? 0.45 : 0;
+    $('optFrost').value = state.frostVignette;
+    $('valFrost').textContent = state.frostVignette.toFixed(2);
+    pushStateToSnowstorm();
+  });
+
+  $('optShape').addEventListener('change', function () {
+    state.shape = this.value;
+    $('charRow').classList.toggle('hidden', state.shape !== 'character');
+    pushStateToSnowstorm();
+  });
+  $('optContrast').addEventListener('change', function () {
+    state.contrastMode = this.value;
+    pushStateToSnowstorm();
+  });
+  $('optChar').addEventListener('input', function () {
+    state.snowCharacter = this.value || '❄';
+    pushStateToSnowstorm();
+  });
+  $('optColor').addEventListener('input', function () {
+    state.color = this.value;
+    $('valColor').textContent = state.color;
+    pushStateToSnowstorm();
+  });
+  $('optMouse').addEventListener('change', function () {
+    state.mouseInteraction = this.value;
+    pushStateToSnowstorm();
+  });
+  $('optReduced').addEventListener('change', function () {
+    state.respectReducedMotion = this.value === 'false' ? false : this.value;
+    pushStateToSnowstorm();
+  });
+
+  function bindCheck(id, key) {
+    $(id).addEventListener('change', function () {
+      state[key] = this.checked;
+      pushStateToSnowstorm();
+    });
+  }
+  bindCheck('optDepth', 'depth');
+  bindCheck('optBokeh', 'bokeh');
+  bindCheck('optClickBurst', 'clickBurst');
+  bindCheck('optDriftWipe', 'driftWipe');
+  bindCheck('optDrifts', 'drifts');
+  bindCheck('optSimReduced', 'simulateReducedMotion');
+
+  $('optAccumulate').addEventListener('change', function () {
+    state.accumulateOn = this.checked ? '.snow-catch' : null;
+    pushStateToSnowstorm();
+  });
+
+  var presetBtns = document.querySelectorAll('[data-preset]');
+  for (var pi = 0; pi < presetBtns.length; pi++) {
+    presetBtns[pi].addEventListener('click', function () {
+      applyPreset(this.getAttribute('data-preset'));
+    });
+  }
+
+  var swatches = document.querySelectorAll('[data-color]');
+  for (var si = 0; si < swatches.length; si++) {
+    swatches[si].addEventListener('click', function () {
+      state.color = this.getAttribute('data-color');
+      $('optColor').value = state.color;
+      $('valColor').textContent = state.color;
+      pushStateToSnowstorm();
+    });
+  }
+
+  var codeTabs = document.querySelectorAll('[data-code-tab]');
+  for (var ci = 0; ci < codeTabs.length; ci++) {
+    codeTabs[ci].addEventListener('click', function () {
+      state.codeTab = this.getAttribute('data-code-tab');
+      for (var k = 0; k < codeTabs.length; k++) {
+        codeTabs[k].classList.toggle('active', codeTabs[k] === this);
+      }
+      updateCodeOutput();
+    });
+  }
+
+  $('btnCopyCode').addEventListener('click', function () {
+    var txt = $('codeOutput').textContent;
+    var btn = this;
+    function done() {
+      btn.textContent = 'Copied';
+      setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+    function fallbackCopy() {
+      var ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      done();
+    }
+  });
+
+  var themeBtns = document.querySelectorAll('[data-theme]');
+  for (var ti = 0; ti < themeBtns.length; ti++) {
+    themeBtns[ti].addEventListener('click', function () {
+      applyTheme(this.getAttribute('data-theme'));
+    });
+  }
+
+  $('tabStudio').addEventListener('click', function () { setMode('studio'); });
+  $('tabCompare').addEventListener('click', function () { setMode('compare'); });
+  $('btnGoCompare').addEventListener('click', function () { setMode('compare'); });
+
+  $('btnToggleSnow').addEventListener('click', function () {
+    snowStorm.toggleSnow();
+    this.textContent = snowStorm.active ? 'Pause' : 'Resume';
+  });
+
+  $('btnTogglePanel').addEventListener('click', function () {
+    var hidden = $('studioLayout').classList.toggle('panel-hidden');
+    this.textContent = hidden ? 'Show Panel' : 'Hide Panel';
+  });
+
+  $('btnShakeAll').addEventListener('click', function () { snowStorm.shakeAll(); });
+  $('btnClearDrifts').addEventListener('click', function () { snowStorm.clearDrifts(); });
+  $('btnBurstCenter').addEventListener('click', function () {
+    snowStorm.burst(window.innerWidth * 0.36, window.innerHeight * 0.34, 32);
+  });
+
+  $('btnReset').addEventListener('click', function () {
+    state.contrastMode = 'auto';
+    state.mouseInteraction = 'vortex';
+    state.scrollParallax = 0.45;
+    state.clickBurst = true;
+    state.driftWipe = true;
+    state.accumulateOn = '.snow-catch';
+    state.driftMeltRate = 0.38;
+    state.respectReducedMotion = 'gentle';
+    state.simulateReducedMotion = false;
+    applyPreset('gentle');
+    snowStorm.clearDrifts();
+  });
+
+  $('btnApplyLegacyConfig').addEventListener('click', function () {
+    snowStorm.snowColor = '#99ccff';
+    snowStorm.flakesMaxActive = 96;
+    snowStorm.useTwinkleEffect = true;
+    state.color = '#99ccff';
+    state.flakes = 96;
+    state.glint = 0.78;
+    state.codeTab = 'legacy';
+    for (var k = 0; k < codeTabs.length; k++) {
+      codeTabs[k].classList.toggle('active', codeTabs[k].getAttribute('data-code-tab') === 'legacy');
+    }
+    syncControlsFromState();
+    updateCodeOutput();
+  });
+
+  setInterval(function () {
+    if (state.mode !== 'studio' || !window.snowStorm) return;
+    var st = snowStorm.getStats();
+    var fpsEl = $('stFps');
+    fpsEl.textContent = st.fps || '--';
+    fpsEl.className = st.fps >= 50 ? 'good' : (st.fps >= 30 ? 'warn' : 'bad');
+    $('stDraw').textContent = st.drawTimeMs.toFixed(2);
+    $('stFlakes').textContent = st.activeFlakes + (st.reducedMotionActive ? ' (RM)' : '');
+    $('stDom').textContent = st.domNodes + ' <canvas>';
+    $('stContrast').textContent = st.isLightBg ? 'Light (auto-tint)' : 'Dark';
+  }, 350);
+
+  // --- Side-by-Side Comparison ---
+  function postToFrame(iframe, msg) {
+    if (iframe && iframe.contentWindow) iframe.contentWindow.postMessage(msg, '*');
+  }
+
+  function buildHashQuery() {
+    return '#flakes=' + cmpState.flakes +
+      '&theme=' + encodeURIComponent(state.theme) +
+      '&preset=' + encodeURIComponent(cmpState.preset) +
+      '&stick=' + (cmpState.stick ? '1' : '0') +
+      '&twinkle=' + (cmpState.twinkle ? '1' : '0') +
+      '&follow=' + (cmpState.follow ? '1' : '0');
+  }
+
+  function mountComparisonFrames(reloadBoth) {
+    var h = buildHashQuery();
+    cmpState.reloadSeq++;
+    $('iframeLegacy').src = 'compare-legacy.html?r=' + cmpState.reloadSeq + h;
+    if (reloadBoth || !cmpState.mounted) {
+      $('iframeV2').src = 'compare-v2.html?r=' + cmpState.reloadSeq + h;
+    } else {
+      postToFrame($('iframeV2'), {
+        type: 'config',
+        flakes: cmpState.flakes,
+        preset: cmpState.preset,
+        theme: state.theme,
+        stick: cmpState.stick,
+        twinkle: cmpState.twinkle,
+        follow: cmpState.follow
+      });
+    }
+    cmpState.mounted = true;
+  }
+
+  function unmountComparisonFrames() {
+    if (!cmpState.mounted) return;
+    $('iframeLegacy').src = 'about:blank';
+    $('iframeV2').src = 'about:blank';
+    cmpState.mounted = false;
+  }
+
+  var cmpFlakeBtns = document.querySelectorAll('[data-cmp-flakes]');
+  for (var fi = 0; fi < cmpFlakeBtns.length; fi++) {
+    cmpFlakeBtns[fi].addEventListener('click', function () {
+      cmpState.flakes = parseInt(this.getAttribute('data-cmp-flakes'), 10) || 180;
+      for (var k = 0; k < cmpFlakeBtns.length; k++) {
+        cmpFlakeBtns[k].classList.toggle('active', cmpFlakeBtns[k] === this);
+      }
+      mountComparisonFrames(false);
+    });
+  }
+
+  function syncCompareOptions() {
+    var payload = {
+      type: 'config',
+      theme: state.theme,
+      flakes: cmpState.flakes,
+      preset: cmpState.preset,
+      stick: cmpState.stick,
+      twinkle: cmpState.twinkle,
+      follow: cmpState.follow
+    };
+    postToFrame($('iframeLegacy'), payload);
+    postToFrame($('iframeV2'), payload);
+  }
+
+  $('cmpPreset').addEventListener('change', function () { cmpState.preset = this.value; syncCompareOptions(); });
+  $('cmpStick').addEventListener('change', function () { cmpState.stick = this.checked; syncCompareOptions(); });
+  $('cmpTwinkle').addEventListener('change', function () { cmpState.twinkle = this.checked; syncCompareOptions(); });
+  $('cmpFollow').addEventListener('change', function () { cmpState.follow = this.checked; syncCompareOptions(); });
+  $('cmpSyncPointer').addEventListener('change', function () { cmpState.syncPointer = this.checked; });
+  $('btnCmpClearV2').addEventListener('click', function () { postToFrame($('iframeV2'), { type: 'clear-drifts' }); });
+
+  window.addEventListener('message', function (ev) {
+    var msg = ev.data;
+    if (!msg || typeof msg !== 'object') return;
+
+    if (msg.type === 'pointer-sync' && cmpState.syncPointer && cmpState.mounted) {
+      if (msg.from === 'legacy') postToFrame($('iframeV2'), msg);
+      else if (msg.from === 'v2') postToFrame($('iframeLegacy'), msg);
+      return;
+    }
+
+    if (msg.type === 'telemetry') {
+      if (msg.side === 'legacy') {
+        cmpState.lastLegacy = msg;
+        var lf = $('legFps');
+        lf.textContent = msg.fps || '--';
+        lf.className = 'pstat-v ' + (msg.fps >= 50 ? 'good' : (msg.fps >= 30 ? 'warn' : 'bad'));
+        $('legFrame').textContent = msg.frameTimeMs.toFixed(1) + ' ms';
+        $('legDraw').textContent = msg.drawTimeMs.toFixed(2) + ' ms';
+        $('legDom').textContent = '+' + msg.domNodes + ' <div>';
+        $('legDom').className = 'pstat-v ' + (msg.domNodes > 200 ? 'bad' : 'warn');
+        $('legHygiene').children[0].textContent = msg.stopOverwritten
+          ? 'window.stop() overwritten! +' + msg.leakedGlobals + ' window globals'
+          : '+' + msg.leakedGlobals + ' window globals';
+      } else if (msg.side === 'v2') {
+        cmpState.lastV2 = msg;
+        var vf = $('v2Fps');
+        vf.textContent = msg.fps || '--';
+        vf.className = 'pstat-v ' + (msg.fps >= 50 ? 'good' : (msg.fps >= 30 ? 'warn' : 'bad'));
+        $('v2Frame').textContent = msg.frameTimeMs.toFixed(1) + ' ms';
+        $('v2Draw').textContent = msg.drawTimeMs.toFixed(2) + ' ms';
+        $('v2Dom').textContent = msg.domNodes + ' <canvas>';
+        $('v2Hygiene').children[0].textContent = msg.stopOverwritten
+          ? 'Global scope issue'
+          : '0 window leaks · window.stop() intact';
+      }
+
+      if (cmpState.lastLegacy && cmpState.lastV2) {
+        var L = cmpState.lastLegacy;
+        var V = cmpState.lastV2;
+        $('diffDom').textContent = 'DOM: ' + L.domNodes + ' <div> -> ' + V.domNodes + ' <canvas>';
+        var df = (V.fps || 0) - (L.fps || 0);
+        $('diffFps').textContent = 'FPS: ' + L.fps + ' vs ' + V.fps + ' (' + (df >= 0 ? '+' : '') + df + ')';
+        $('diffDraw').textContent = 'Frame work: ' + L.drawTimeMs.toFixed(2) + ' ms vs ' + V.drawTimeMs.toFixed(2) + ' ms';
+      }
+    }
+  });
+
+  syncControlsFromState();
+  updateCodeOutput();
+}());
 </script>
-
 </body>
 </html>

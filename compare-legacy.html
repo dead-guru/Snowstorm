@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowstorm Legacy v1.44 (2013)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+  body.theme-dark {
+    background: linear-gradient(180deg, #09111f 0%, #112038 65%, #162946 100%);
+    background-color: #0d182b;
+    color: #e2ecf8;
+  }
+  body.theme-light {
+    background: #f8fafc;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+  body.theme-dusk {
+    background: linear-gradient(180deg, #1a1f36 0%, #2d3859 55%, #465375 100%);
+    background-color: #26314e;
+    color: #eef2ff;
+  }
+  .stage {
+    position: relative;
+    z-index: 2;
+    padding: 20px 20px 72px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    max-width: 440px;
+    margin: 0 auto;
+  }
+  .sample-card {
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(15, 23, 42, 0.54);
+  }
+  body.theme-light .sample-card {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
+  .sample-card h3 {
+    margin: 0 0 6px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .sample-card p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    opacity: 0.78;
+  }
+  .sample-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .sample-btn {
+    padding: 8px 13px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(30, 41, 59, 0.65);
+    color: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  body.theme-light .sample-btn {
+    background: #ffffff;
+    border-color: #cbd5e1;
+  }
+  .click-note {
+    font-size: 11.5px;
+    opacity: 0.7;
+  }
+</style>
+<script>
+  window.__BASELINE_KEYS = {};
+  (function () {
+    var keys = Object.keys(window);
+    for (var i = 0; i < keys.length; i++) window.__BASELINE_KEYS[keys[i]] = true;
+    window.__NATIVE_STOP = window.stop;
+  }());
+
+  function parseHashParams() {
+    var out = {};
+    var raw = (window.location.hash || '').replace(/^#/, '');
+    if (!raw) return out;
+    raw.split('&').forEach(function (pair) {
+      var idx = pair.indexOf('=');
+      if (idx === -1) return;
+      out[decodeURIComponent(pair.slice(0, idx))] = decodeURIComponent(pair.slice(idx + 1));
+    });
+    return out;
+  }
+  window.__INIT_PARAMS = parseHashParams();
+</script>
+<script src="snowstorm-legacy.js"></script>
+<script>
+  (function () {
+    var p = window.__INIT_PARAMS || {};
+    var flakes = parseInt(p.flakes, 10) || 128;
+    snowStorm.excludeMobile = false;
+    snowStorm.freezeOnBlur = false;
+    snowStorm.usePositionFixed = true;
+    snowStorm.flakesMax = flakes;
+    snowStorm.flakesMaxActive = flakes;
+    snowStorm.snowStick = p.stick !== '0';
+    snowStorm.useTwinkleEffect = p.twinkle === '1';
+    snowStorm.followMouse = p.follow !== '0';
+    snowStorm.snowColor = p.color || '#ffffff';
+    snowStorm.zIndex = 10;
+  }());
+</script>
+</head>
+<body class="theme-dark">
+  <div class="stage">
+    <div class="sample-card snow-catch">
+      <h3>Legacy DOM Flakes (2013)</h3>
+      <p>Each snowflake is a separate <code>&lt;div&gt;&amp;bull;&lt;/div&gt;</code> animated with CSS layout coordinates. Switch to Light theme to see white flakes disappear.</p>
+    </div>
+    <div class="sample-actions">
+      <button type="button" class="sample-btn snow-catch" id="clickTestBtn">Click test (0)</button>
+      <span class="click-note" id="clickNote">No pointer-events: none on DOM flakes</span>
+    </div>
+  </div>
+
+<script>
+(function () {
+  var p = window.__INIT_PARAMS || {};
+  function applyTheme(theme) {
+    document.body.className = 'theme-' + (theme || 'dark');
+  }
+  applyTheme(p.theme || 'dark');
+
+  var clicks = 0;
+  var btn = document.getElementById('clickTestBtn');
+  var note = document.getElementById('clickNote');
+  btn.addEventListener('click', function () {
+    clicks++;
+    btn.textContent = 'Click test (' + clicks + ')';
+    note.textContent = 'Button clicked (' + clicks + ')';
+  });
+
+  var leakedGlobals = 0;
+  var winKeys = Object.keys(window);
+  for (var i = 0; i < winKeys.length; i++) {
+    var k = winKeys[i];
+    if (!window.__BASELINE_KEYS[k] && k !== '__BASELINE_KEYS' && k !== '__NATIVE_STOP' && k !== '__INIT_PARAMS' && k !== 'parseHashParams') {
+      leakedGlobals++;
+    }
+  }
+  var stopOverwritten = window.stop !== window.__NATIVE_STOP;
+
+  var jsWorkMs = 0;
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      if (window.snowStorm && typeof window.snowStorm.snow === 'function') {
+        var origSnow = window.snowStorm.snow;
+        window.snowStorm.snow = function () {
+          var t0 = performance.now();
+          origSnow.apply(this, arguments);
+          var dt = performance.now() - t0;
+          jsWorkMs = jsWorkMs * 0.85 + dt * 0.15;
+        };
+      }
+    }, 60);
+  });
+
+  var fps = 0;
+  var frames = 0;
+  var lastFpsTs = performance.now();
+  var lastFrameTs = lastFpsTs;
+  var smoothFrameMs = 16.6;
+
+  function probe(now) {
+    frames++;
+    var fdt = now - lastFrameTs;
+    lastFrameTs = now;
+    if (fdt > 0 && fdt < 500) {
+      smoothFrameMs = smoothFrameMs * 0.88 + fdt * 0.12;
+    }
+    if (now - lastFpsTs >= 300) {
+      fps = Math.round((frames * 1000) / (now - lastFpsTs));
+      frames = 0;
+      lastFpsTs = now;
+      emitTelemetry();
+    }
+    requestAnimationFrame(probe);
+  }
+  requestAnimationFrame(probe);
+
+  function emitTelemetry() {
+    var flakeArr = window.snowStorm && Array.isArray(window.snowStorm.flakes) ? window.snowStorm.flakes : [];
+    var active = 0;
+    for (var i = 0; i < flakeArr.length; i++) {
+      if (flakeArr[i].active === 1) active++;
+    }
+    window.parent.postMessage({
+      type: 'telemetry',
+      side: 'legacy',
+      fps: fps,
+      frameTimeMs: Math.round(smoothFrameMs * 100) / 100,
+      drawTimeMs: Math.round(jsWorkMs * 100) / 100,
+      activeFlakes: active,
+      totalFlakes: flakeArr.length,
+      domNodes: flakeArr.length,
+      leakedGlobals: leakedGlobals,
+      stopOverwritten: stopOverwritten
+    }, '*');
+  }
+
+  var relaying = false;
+  window.addEventListener('pointermove', function (e) {
+    if (relaying) return;
+    window.parent.postMessage({
+      type: 'pointer-sync',
+      from: 'legacy',
+      nx: e.clientX / Math.max(1, window.innerWidth),
+      ny: e.clientY / Math.max(1, window.innerHeight),
+      active: true
+    }, '*');
+  }, { passive: true });
+
+  window.addEventListener('message', function (ev) {
+    var msg = ev.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'theme') {
+      applyTheme(msg.theme);
+    } else if (msg.type === 'config') {
+      if (msg.theme) applyTheme(msg.theme);
+      if (typeof msg.twinkle === 'boolean') snowStorm.useTwinkleEffect = msg.twinkle;
+      if (typeof msg.follow === 'boolean') snowStorm.followMouse = msg.follow;
+      if (typeof msg.stick === 'boolean') snowStorm.snowStick = msg.stick;
+    } else if (msg.type === 'pointer-sync' && msg.from !== 'legacy') {
+      relaying = true;
+      try {
+        if (window.snowStorm && typeof window.snowStorm.mouseMove === 'function') {
+          window.snowStorm.mouseMove({
+            clientX: msg.nx * window.innerWidth,
+            clientY: msg.ny * window.innerHeight
+          });
+        }
+      } finally {
+        relaying = false;
+      }
+    }
+  });
+}());
+</script>
+</body>
+</html>

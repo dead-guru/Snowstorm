@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowstorm v2.0</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+  body.theme-dark {
+    background: linear-gradient(180deg, #09111f 0%, #112038 65%, #162946 100%);
+    background-color: #0d182b;
+    color: #e2ecf8;
+  }
+  body.theme-light {
+    background: #f8fafc;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+  body.theme-dusk {
+    background: linear-gradient(180deg, #1a1f36 0%, #2d3859 55%, #465375 100%);
+    background-color: #26314e;
+    color: #eef2ff;
+  }
+  .stage {
+    position: relative;
+    z-index: 2;
+    padding: 20px 20px 72px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    max-width: 440px;
+    margin: 0 auto;
+  }
+  .sample-card {
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(15, 23, 42, 0.54);
+  }
+  body.theme-light .sample-card {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
+  .sample-card h3 {
+    margin: 0 0 6px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .sample-card p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    opacity: 0.78;
+  }
+  .sample-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .sample-btn {
+    padding: 8px 13px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(30, 41, 59, 0.65);
+    color: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  body.theme-light .sample-btn {
+    background: #ffffff;
+    border-color: #cbd5e1;
+  }
+  .click-note {
+    font-size: 11.5px;
+    opacity: 0.7;
+  }
+</style>
+<script>
+  window.__BASELINE_KEYS = {};
+  (function () {
+    var keys = Object.keys(window);
+    for (var i = 0; i < keys.length; i++) window.__BASELINE_KEYS[keys[i]] = true;
+    window.__NATIVE_STOP = window.stop;
+  }());
+
+  function parseHashParams() {
+    var out = {};
+    var raw = (window.location.hash || '').replace(/^#/, '');
+    if (!raw) return out;
+    raw.split('&').forEach(function (pair) {
+      var idx = pair.indexOf('=');
+      if (idx === -1) return;
+      out[decodeURIComponent(pair.slice(0, idx))] = decodeURIComponent(pair.slice(idx + 1));
+    });
+    return out;
+  }
+  window.__INIT_PARAMS = parseHashParams();
+</script>
+<script src="snowstorm-min.js" data-accumulate=".snow-catch" data-reduced-motion="false"></script>
+<script>
+  (function () {
+    var p = window.__INIT_PARAMS || {};
+    var flakes = parseInt(p.flakes, 10) || 128;
+    if (p.preset && Snowstorm.PRESETS[p.preset]) {
+      snowStorm.setPreset(p.preset, {
+        flakes: flakes,
+        drifts: p.stick !== '0',
+        accumulateOn: p.stick !== '0' ? '.snow-catch' : null
+      });
+    } else {
+      snowStorm.configure({
+        flakes: flakes,
+        drifts: p.stick !== '0',
+        accumulateOn: p.stick !== '0' ? '.snow-catch' : null,
+        glint: p.twinkle === '1' ? 0.78 : 0.3,
+        mouseInteraction: p.follow === '0' ? 'none' : 'vortex',
+        contrastMode: 'auto'
+      });
+    }
+  }());
+</script>
+</head>
+<body class="theme-dark">
+  <div class="stage">
+    <div class="sample-card snow-catch">
+      <h3>Canvas 2D + Sprite Atlas</h3>
+      <p>Single canvas overlay with 3D depth bokeh, procedural crystals, auto-contrast on light pages, element snow caps, and smooth bottom drifts.</p>
+    </div>
+    <div class="sample-actions">
+      <button type="button" class="sample-btn snow-catch" id="clickTestBtn">Shake snow (0)</button>
+      <span class="click-note" id="clickNote">pointer-events: none + click burst</span>
+    </div>
+  </div>
+
+<script>
+(function () {
+  var p = window.__INIT_PARAMS || {};
+  function applyTheme(theme) {
+    document.body.className = 'theme-' + (theme || 'dark');
+    if (window.snowStorm) {
+      snowStorm.configure({ contrastMode: 'auto' });
+    }
+  }
+  applyTheme(p.theme || 'dark');
+
+  var clicks = 0;
+  var btn = document.getElementById('clickTestBtn');
+  var note = document.getElementById('clickNote');
+  btn.addEventListener('click', function () {
+    clicks++;
+    btn.textContent = 'Shake snow (' + clicks + ')';
+    note.textContent = 'Shook snow off card & drift';
+    snowStorm.shakeAll();
+  });
+
+  var leakedGlobals = 0;
+  var winKeys = Object.keys(window);
+  for (var i = 0; i < winKeys.length; i++) {
+    var k = winKeys[i];
+    if (!window.__BASELINE_KEYS[k] && k !== '__BASELINE_KEYS' && k !== '__NATIVE_STOP' && k !== '__INIT_PARAMS' && k !== 'parseHashParams' && k !== 'Snowstorm' && k !== 'snowStorm') {
+      leakedGlobals++;
+    }
+  }
+  var stopOverwritten = window.stop !== window.__NATIVE_STOP;
+
+  setInterval(function () {
+    var st = snowStorm.getStats();
+    window.parent.postMessage({
+      type: 'telemetry',
+      side: 'v2',
+      fps: st.fps,
+      frameTimeMs: st.frameTimeMs,
+      drawTimeMs: st.drawTimeMs,
+      activeFlakes: st.activeFlakes,
+      totalFlakes: st.totalFlakes,
+      domNodes: st.domNodes,
+      dpr: st.dpr,
+      driftAvgHeight: st.driftAvgHeight,
+      cappedElements: st.cappedElements,
+      isLightBg: st.isLightBg,
+      leakedGlobals: leakedGlobals,
+      stopOverwritten: stopOverwritten
+    }, '*');
+  }, 300);
+
+  var relaying = false;
+  window.addEventListener('pointermove', function (e) {
+    if (relaying) return;
+    window.parent.postMessage({
+      type: 'pointer-sync',
+      from: 'v2',
+      nx: e.clientX / Math.max(1, window.innerWidth),
+      ny: e.clientY / Math.max(1, window.innerHeight),
+      active: true
+    }, '*');
+  }, { passive: true });
+
+  window.addEventListener('message', function (ev) {
+    var msg = ev.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'theme') {
+      applyTheme(msg.theme);
+    } else if (msg.type === 'config') {
+      if (msg.theme) applyTheme(msg.theme);
+      var patch = {};
+      if (typeof msg.flakes === 'number') patch.flakes = msg.flakes;
+      if (typeof msg.stick === 'boolean') {
+        patch.drifts = msg.stick;
+        patch.accumulateOn = msg.stick ? '.snow-catch' : null;
+      }
+      if (typeof msg.twinkle === 'boolean') patch.glint = msg.twinkle ? 0.78 : 0.25;
+      if (typeof msg.follow === 'boolean') patch.mouseInteraction = msg.follow ? 'vortex' : 'none';
+      if (msg.preset && Snowstorm.PRESETS[msg.preset]) {
+        snowStorm.setPreset(msg.preset, patch);
+      } else {
+        snowStorm.configure(patch);
+      }
+    } else if (msg.type === 'clear-drifts') {
+      snowStorm.clearDrifts();
+    } else if (msg.type === 'pointer-sync' && msg.from !== 'v2') {
+      relaying = true;
+      try {
+        snowStorm.injectPointer(msg.nx * window.innerWidth, msg.ny * window.innerHeight, Boolean(msg.active));
+      } finally {
+        relaying = false;
+      }
+    }
+  });
+}());
+</script>
+</body>
+</html>

@@ -1,670 +1,2662 @@
 /** @license
- * DHTML Snowstorm! JavaScript-based snow for web pages
- * Making it snow on the internets since 2003. You're welcome.
- * -----------------------------------------------------------
- * Version 1.44.20131215 (Previous rev: 1.44.20131208)
- * Copyright (c) 2007, Scott Schiller. All rights reserved.
- * Code provided under the BSD License
- * http://schillmania.com/projects/snowstorm/license.txt
+ * Snowstorm v2.0 — Modern Canvas Snow Engine for Web Pages
+ * Zero-dependency drop-in successor to Scott Schiller's classic DHTML Snowstorm (2003-2013).
+ * Full backwards compatibility with snowStorm.* API + declarative <script data-*> config.
+ * BSD License
  */
+(function (window, document) {
+  'use strict';
 
-/*jslint nomen: true, plusplus: true, sloppy: true, vars: true, white: true */
-/*global window, document, navigator, clearInterval, setInterval */
+  var VERSION = '2.0.0';
+  var TWO_PI = Math.PI * 2;
+  var IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod|Opera Mini/i.test(navigator.userAgent || '');
 
-var snowStorm = (function(window, document) {
+  // Built-in weather & visual presets
+  var PRESETS = {
+    gentle: {
+      flakes: 180,
+      shape: 'mixed',
+      color: '#ffffff',
+      depth: true,
+      bokeh: true,
+      minSize: 1.6,
+      maxSize: 9.0,
+      speed: 1.0,
+      wind: 0.3,
+      windGusts: 0.55,
+      sway: 1.0,
+      glint: 0.3,
+      frostVignette: 0,
+      drifts: true,
+      driftMaxHeight: 44
+    },
+    bokeh: {
+      flakes: 140,
+      shape: 'soft',
+      color: '#ffffff',
+      depth: true,
+      bokeh: true,
+      minSize: 2.5,
+      maxSize: 14.5,
+      speed: 0.85,
+      wind: 0.2,
+      windGusts: 0.4,
+      sway: 1.25,
+      glint: 0.15,
+      frostVignette: 0.12,
+      drifts: true,
+      driftMaxHeight: 38
+    },
+    blizzard: {
+      flakes: 480,
+      shape: 'mixed',
+      color: '#f2f8ff',
+      depth: true,
+      bokeh: true,
+      minSize: 1.5,
+      maxSize: 8.5,
+      speed: 2.05,
+      wind: 2.8,
+      windGusts: 1.9,
+      sway: 0.65,
+      glint: 0.25,
+      frostVignette: 0.62,
+      drifts: true,
+      driftMaxHeight: 68
+    },
+    crystal: {
+      flakes: 150,
+      shape: 'crystal',
+      color: '#ffffff',
+      depth: true,
+      bokeh: false,
+      minSize: 3.0,
+      maxSize: 11.5,
+      speed: 0.8,
+      wind: 0.25,
+      windGusts: 0.45,
+      sway: 1.35,
+      glint: 0.72,
+      frostVignette: 0.25,
+      drifts: true,
+      driftMaxHeight: 40
+    },
+    retro: {
+      flakes: 160,
+      shape: 'pixel',
+      color: '#ffffff',
+      depth: true,
+      bokeh: false,
+      minSize: 3.0,
+      maxSize: 9.0,
+      speed: 1.05,
+      wind: 0.35,
+      windGusts: 0.4,
+      sway: 0.8,
+      glint: 0.2,
+      frostVignette: 0,
+      drifts: true,
+      driftMaxHeight: 36
+    },
+    sakura: {
+      flakes: 110,
+      shape: 'sakura',
+      color: ['#ffd1dc', '#ffb7c5', '#ffe7ee', '#f9a8be'],
+      depth: true,
+      bokeh: true,
+      minSize: 4.5,
+      maxSize: 12.0,
+      speed: 0.72,
+      wind: 0.9,
+      windGusts: 1.1,
+      sway: 1.85,
+      glint: 0.1,
+      frostVignette: 0,
+      drifts: false,
+      driftMaxHeight: 24
+    }
+  };
 
-  // --- common properties ---
+  var DEFAULTS = {
+    // Modern v2 options
+    preset: 'gentle',
+    flakes: 180,
+    shape: 'mixed',            // 'mixed' | 'soft' | 'crystal' | 'pixel' | 'sakura' | 'character'
+    color: null,               // null => falls back to snowColor or preset color
+    contrastMode: 'auto',      // 'auto' | 'dark' | 'light' | 'none'
+    depth: true,
+    bokeh: true,
+    minSize: 1.6,
+    maxSize: 9.0,
+    speed: 1.0,
+    wind: 0.3,
+    windGusts: 0.55,
+    sway: 1.0,
+    glint: 0.3,
+    mouseInteraction: 'vortex', // 'vortex' | 'repel' | 'wind' | 'none'
+    mouseRadius: 140,
+    mouseStrength: 1.0,
+    scrollParallax: 0.45,
+    drifts: true,
+    driftMaxHeight: 44,
+    driftMeltRate: 0.38,
+    driftWipe: true,
+    accumulateOn: null,        // CSS selector, Element, or NodeList
+    elementCapMaxHeight: 14,
+    shakeOnInteract: true,
+    clickBurst: true,
+    frostVignette: 0,          // 0..1
+    gyroscope: true,
+    pauseOnHidden: true,
+    respectReducedMotion: 'gentle', // 'gentle' | 'pause' | false
+    simulateReducedMotion: false,
+    maxDpr: 2,
+    opacity: 1.0,
+    adaptiveDensity: false,
 
-  this.autoStart = true;          // Whether the snow should start automatically or not.
-  this.excludeMobile = true;      // Snow is likely to be bad news for mobile phones' CPUs (and batteries.) Enable at your own risk.
-  this.flakesMax = 128;           // Limit total amount of snow made (falling + sticking)
-  this.flakesMaxActive = 64;      // Limit amount of snow falling at once (less = lower CPU use)
-  this.animationInterval = 33;    // Theoretical "miliseconds per frame" measurement. 20 = fast + smooth, but high CPU use. 50 = more conservative, but slower
-  this.useGPU = true;             // Enable transform-based hardware acceleration, reduce CPU load.
-  this.className = null;          // CSS class name for further customization on snow elements
-  this.flakeBottom = null;        // Integer for Y axis snow limit, 0 or null for "full-screen" snow effect
-  this.followMouse = true;        // Snow movement can respond to the user's mouse
-  this.snowColor = '#fff';        // Don't eat (or use?) yellow snow.
-  this.snowCharacter = '&bull;';  // &bull; = bullet, &middot; is square on some systems etc.
-  this.snowStick = true;          // Whether or not snow should "stick" at the bottom. When off, will never collect.
-  this.targetElement = null;      // element which snow will be appended to (null = document.body) - can be an element ID eg. 'myDiv', or a DOM node reference
-  this.useMeltEffect = true;      // When recycling fallen snow (or rarely, when falling), have it "melt" and fade out if browser supports it
-  this.useTwinkleEffect = false;  // Allow snow to randomly "flicker" in and out of view while falling
-  this.usePositionFixed = false;  // true = snow does not shift vertically when scrolling. May increase CPU load, disabled by default - if enabled, used only where supported
-  this.usePixelPosition = false;  // Whether to use pixel values for snow top/left vs. percentages. Auto-enabled if body is position:relative or targetElement is specified.
-  this.accessibility = true;      // Hide snow from screen readers
+    // Legacy v1.44 compatible properties
+    autoStart: true,
+    excludeMobile: false,
+    flakesMax: 180,
+    flakesMaxActive: null,
+    animationInterval: 33,
+    useGPU: true,
+    className: null,
+    flakeBottom: null,
+    followMouse: true,
+    snowColor: '#ffffff',
+    snowCharacter: '&bull;',
+    snowStick: true,
+    targetElement: null,
+    useMeltEffect: true,
+    useTwinkleEffect: false,
+    usePositionFixed: true,
+    usePixelPosition: false,
+    accessibility: true,
+    freezeOnBlur: false,
+    flakeLeftOffset: 0,
+    flakeRightOffset: 0,
+    flakeWidth: 8,
+    flakeHeight: 8,
+    vMaxX: 5,
+    vMaxY: 4,
+    zIndex: 9999
+  };
 
-  // --- less-used bits ---
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
 
-  this.freezeOnBlur = true;       // Only snow when the window is in focus (foreground.) Saves CPU.
-  this.flakeLeftOffset = 0;       // Left margin/gutter space on edge of container (eg. browser window.) Bump up these values if seeing horizontal scrollbars.
-  this.flakeRightOffset = 0;      // Right margin/gutter space on edge of container
-  this.flakeWidth = 8;            // Max pixel width reserved for snow element
-  this.flakeHeight = 8;           // Max pixel height reserved for snow element
-  this.vMaxX = 5;                 // Maximum X velocity range for snow
-  this.vMaxY = 4;                 // Maximum Y velocity range for snow
-  this.zIndex = 0;                // CSS stacking order applied to each snowflake
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
 
-  // --- "No user-serviceable parts inside" past this point, yadda yadda ---
+  function rand(min, max) {
+    return min + Math.random() * (max - min);
+  }
 
-  var storm = this,
-  features,
-  // UA sniffing and backCompat rendering mode checks for fixed position, etc.
-  isIE = navigator.userAgent.match(/msie/i),
-  isIE6 = navigator.userAgent.match(/msie 6/i),
-  isMobile = navigator.userAgent.match(/mobile|opera m(ob|in)/i),
-  isBackCompatIE = (isIE && document.compatMode === 'BackCompat'),
-  noFixed = (isBackCompatIE || isIE6),
-  screenX = null, screenX2 = null, screenY = null, scrollY = null, docHeight = null, vRndX = null, vRndY = null,
-  windOffset = 1,
-  windMultiplier = 2,
-  flakeTypes = 6,
-  fixedForEverything = false,
-  targetElementIsRelative = false,
-  opacitySupported = (function(){
+  function decodeEntity(str) {
+    if (!str || typeof str !== 'string') {
+      return '\u2022';
+    }
+    if (str.indexOf('&') === -1) {
+      return str;
+    }
+    var map = {
+      '&bull;': '\u2022',
+      '&middot;': '\u00b7',
+      '&times;': '\u00d7',
+      '&ast;': '*',
+      '&lowast;': '\u2217'
+    };
+    if (map[str]) {
+      return map[str];
+    }
     try {
-      document.createElement('div').style.opacity = '0.5';
-    } catch(e) {
-      return false;
+      var el = document.createElement('textarea');
+      el.innerHTML = str;
+      return el.value || '\u2022';
+    } catch (e) {
+      return str;
     }
-    return true;
-  }()),
-  didInit = false,
-  docFrag = document.createDocumentFragment();
-
-  features = (function() {
-
-    var getAnimationFrame;
-
-    /**
-     * hat tip: paul irish
-     * http://paulirish.com/2011/requestanimationframe-for-smart-animating/
-     * https://gist.github.com/838785
-     */
-
-    function timeoutShim(callback) {
-      window.setTimeout(callback, 1000/(storm.animationInterval || 20));
-    }
-
-    var _animationFrame = (window.requestAnimationFrame ||
-        window.webkitRequestAnimationFrame ||
-        window.mozRequestAnimationFrame ||
-        window.oRequestAnimationFrame ||
-        window.msRequestAnimationFrame ||
-        timeoutShim);
-
-    // apply to window, avoid "illegal invocation" errors in Chrome
-    getAnimationFrame = _animationFrame ? function() {
-      return _animationFrame.apply(window, arguments);
-    } : null;
-
-    var testDiv;
-
-    testDiv = document.createElement('div');
-
-    function has(prop) {
-
-      // test for feature support
-      var result = testDiv.style[prop];
-      return (result !== undefined ? prop : null);
-
-    }
-
-    // note local scope.
-    var localFeatures = {
-
-      transform: {
-        ie:  has('-ms-transform'),
-        moz: has('MozTransform'),
-        opera: has('OTransform'),
-        webkit: has('webkitTransform'),
-        w3: has('transform'),
-        prop: null // the normalized property value
-      },
-
-      getAnimationFrame: getAnimationFrame
-
-    };
-
-    localFeatures.transform.prop = (
-      localFeatures.transform.w3 ||
-      localFeatures.transform.moz ||
-      localFeatures.transform.webkit ||
-      localFeatures.transform.ie ||
-      localFeatures.transform.opera
-    );
-
-    testDiv = null;
-
-    return localFeatures;
-
-  }());
-
-  this.timer = null;
-  this.flakes = [];
-  this.disabled = false;
-  this.active = false;
-  this.meltFrameCount = 20;
-  this.meltFrames = [];
-
-  this.setXY = function(o, x, y) {
-
-    if (!o) {
-      return false;
-    }
-
-    if (storm.usePixelPosition || targetElementIsRelative) {
-
-      o.style.left = (x - storm.flakeWidth) + 'px';
-      o.style.top = (y - storm.flakeHeight) + 'px';
-
-    } else if (noFixed) {
-
-      o.style.right = (100-(x/screenX*100)) + '%';
-      // avoid creating vertical scrollbars
-      o.style.top = (Math.min(y, docHeight-storm.flakeHeight)) + 'px';
-
-    } else {
-
-      if (!storm.flakeBottom) {
-
-        // if not using a fixed bottom coordinate...
-        o.style.right = (100-(x/screenX*100)) + '%';
-        o.style.bottom = (100-(y/screenY*100)) + '%';
-
-      } else {
-
-        // absolute top.
-        o.style.right = (100-(x/screenX*100)) + '%';
-        o.style.top = (Math.min(y, docHeight-storm.flakeHeight)) + 'px';
-
-      }
-
-    }
-
-  };
-
-  this.events = (function() {
-
-    var old = (!window.addEventListener && window.attachEvent), slice = Array.prototype.slice,
-    evt = {
-      add: (old?'attachEvent':'addEventListener'),
-      remove: (old?'detachEvent':'removeEventListener')
-    };
-
-    function getArgs(oArgs) {
-      var args = slice.call(oArgs), len = args.length;
-      if (old) {
-        args[1] = 'on' + args[1]; // prefix
-        if (len > 3) {
-          args.pop(); // no capture
-        }
-      } else if (len === 3) {
-        args.push(false);
-      }
-      return args;
-    }
-
-    function apply(args, sType) {
-      var element = args.shift(),
-          method = [evt[sType]];
-      if (old) {
-        element[method](args[0], args[1]);
-      } else {
-        element[method].apply(element, args);
-      }
-    }
-
-    function addEvent() {
-      apply(getArgs(arguments), 'add');
-    }
-
-    function removeEvent() {
-      apply(getArgs(arguments), 'remove');
-    }
-
-    return {
-      add: addEvent,
-      remove: removeEvent
-    };
-
-  }());
-
-  function rnd(n,min) {
-    if (isNaN(min)) {
-      min = 0;
-    }
-    return (Math.random()*n)+min;
   }
 
-  function plusMinus(n) {
-    return (parseInt(rnd(2),10)===1?n*-1:n);
+  function parseColorToRGB(colorStr) {
+    if (!colorStr || typeof colorStr !== 'string') {
+      return null;
+    }
+    var s = colorStr.trim();
+    if (s === 'transparent') {
+      return { r: 0, g: 0, b: 0, a: 0 };
+    }
+    var m = s.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i);
+    if (m) {
+      return {
+        r: parseFloat(m[1]),
+        g: parseFloat(m[2]),
+        b: parseFloat(m[3]),
+        a: m[4] === undefined ? 1 : parseFloat(m[4])
+      };
+    }
+    if (s.charAt(0) === '#') {
+      var hex = s.slice(1);
+      if (hex.length === 3) {
+        hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+      }
+      if (hex.length >= 6) {
+        return {
+          r: parseInt(hex.slice(0, 2), 16),
+          g: parseInt(hex.slice(2, 4), 16),
+          b: parseInt(hex.slice(4, 6), 16),
+          a: 1
+        };
+      }
+    }
+    return null;
   }
 
-  this.randomizeWind = function() {
-    var i;
-    vRndX = plusMinus(rnd(storm.vMaxX,0.2));
-    vRndY = rnd(storm.vMaxY,0.2);
-    if (this.flakes) {
-      for (i=0; i<this.flakes.length; i++) {
-        if (this.flakes[i].active) {
-          this.flakes[i].setVelocities();
-        }
-      }
-    }
-  };
-
-  this.scrollHandler = function() {
-    var i;
-    // "attach" snowflakes to bottom of window if no absolute bottom value was given
-    scrollY = (storm.flakeBottom ? 0 : parseInt(window.scrollY || document.documentElement.scrollTop || (noFixed ? document.body.scrollTop : 0), 10));
-    if (isNaN(scrollY)) {
-      scrollY = 0; // Netscape 6 scroll fix
-    }
-    if (!fixedForEverything && !storm.flakeBottom && storm.flakes) {
-      for (i=0; i<storm.flakes.length; i++) {
-        if (storm.flakes[i].active === 0) {
-          storm.flakes[i].stick();
-        }
-      }
-    }
-  };
-
-  this.resizeHandler = function() {
-    if (window.innerWidth || window.innerHeight) {
-      screenX = window.innerWidth - 16 - storm.flakeRightOffset;
-      screenY = (storm.flakeBottom || window.innerHeight);
-    } else {
-      screenX = (document.documentElement.clientWidth || document.body.clientWidth || document.body.scrollWidth) - (!isIE ? 8 : 0) - storm.flakeRightOffset;
-      screenY = storm.flakeBottom || document.documentElement.clientHeight || document.body.clientHeight || document.body.scrollHeight;
-    }
-    docHeight = document.body.offsetHeight;
-    screenX2 = parseInt(screenX/2,10);
-  };
-
-  this.resizeHandlerAlt = function() {
-    screenX = storm.targetElement.offsetWidth - storm.flakeRightOffset;
-    screenY = storm.flakeBottom || storm.targetElement.offsetHeight;
-    screenX2 = parseInt(screenX/2,10);
-    docHeight = document.body.offsetHeight;
-  };
-
-  this.freeze = function() {
-    // pause animation
-    if (!storm.disabled) {
-      storm.disabled = 1;
-    } else {
+  function detectBackgroundIsLight(targetEl) {
+    if (!window.getComputedStyle) {
       return false;
     }
-    storm.timer = null;
-  };
-
-  this.resume = function() {
-    if (storm.disabled) {
-       storm.disabled = 0;
-    } else {
-      return false;
-    }
-    storm.timerInit();
-  };
-
-  this.toggleSnow = function() {
-    if (!storm.flakes.length) {
-      // first run
-      storm.start();
-    } else {
-      storm.active = !storm.active;
-      if (storm.active) {
-        storm.show();
-        storm.resume();
-      } else {
-        storm.stop();
-        storm.freeze();
+    var el = targetEl || document.body || document.documentElement;
+    while (el && el.nodeType === 1) {
+      try {
+        var bg = window.getComputedStyle(el).backgroundColor;
+        var rgb = parseColorToRGB(bg);
+        if (rgb && rgb.a > 0.25) {
+          var lum = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+          return lum > 0.6;
+        }
+      } catch (e) {
+        break;
       }
+      el = el.parentElement;
     }
-  };
+    return false;
+  }
 
-  this.stop = function() {
-    var i;
-    this.freeze();
-    for (i=0; i<this.flakes.length; i++) {
-      this.flakes[i].o.style.display = 'none';
+  function parseBool(v) {
+    if (typeof v === 'boolean') return v;
+    if (typeof v === 'string') {
+      var low = v.trim().toLowerCase();
+      if (low === 'false' || low === '0' || low === 'no' || low === 'off') return false;
+      if (low === 'true' || low === '1' || low === 'yes' || low === 'on' || low === '') return true;
     }
-    storm.events.remove(window,'scroll',storm.scrollHandler);
-    storm.events.remove(window,'resize',storm.resizeHandler);
-    if (storm.freezeOnBlur) {
-      if (isIE) {
-        storm.events.remove(document,'focusout',storm.freeze);
-        storm.events.remove(document,'focusin',storm.resume);
-      } else {
-        storm.events.remove(window,'blur',storm.freeze);
-        storm.events.remove(window,'focus',storm.resume);
-      }
-    }
-  };
+    return Boolean(v);
+  }
 
-  this.show = function() {
-    var i;
-    for (i=0; i<this.flakes.length; i++) {
-      this.flakes[i].o.style.display = 'block';
+  function parseDataAttributes(scriptEl) {
+    var out = {};
+    if (!scriptEl || !scriptEl.dataset) {
+      return out;
     }
-  };
-
-  this.SnowFlake = function(type,x,y) {
-    var s = this;
-    this.type = type;
-    this.x = x||parseInt(rnd(screenX-20),10);
-    this.y = (!isNaN(y)?y:-rnd(screenY)-12);
-    this.vX = null;
-    this.vY = null;
-    this.vAmpTypes = [1,1.2,1.4,1.6,1.8]; // "amplification" for vX/vY (based on flake size/type)
-    this.vAmp = this.vAmpTypes[this.type] || 1;
-    this.melting = false;
-    this.meltFrameCount = storm.meltFrameCount;
-    this.meltFrames = storm.meltFrames;
-    this.meltFrame = 0;
-    this.twinkleFrame = 0;
-    this.active = 1;
-    this.fontSize = (10+(this.type/5)*10);
-    this.o = document.createElement('div');
-    this.o.innerHTML = storm.snowCharacter;
-    if (storm.className) {
-      this.o.setAttribute('class', storm.className);
-    }
-    this.o.style.color = storm.snowColor;
-    this.o.style.position = (fixedForEverything?'fixed':'absolute');
-    if (storm.useGPU && features.transform.prop) {
-      // GPU-accelerated snow.
-      this.o.style[features.transform.prop] = 'translate3d(0px, 0px, 0px)';
-    }
-    this.o.style.width = storm.flakeWidth+'px';
-    this.o.style.height = storm.flakeHeight+'px';
-    this.o.style.fontFamily = 'arial,verdana';
-    this.o.style.cursor = 'default';
-    this.o.style.overflow = 'hidden';
-    this.o.style.fontWeight = 'normal';
-    this.o.style.zIndex = storm.zIndex;
-    if (storm.accessibility) {
-      this.o.setAttribute('aria-hidden', storm.accessibility);
-    }
-    docFrag.appendChild(this.o);
-
-    this.refresh = function() {
-      if (isNaN(s.x) || isNaN(s.y)) {
-        // safety check
-        return false;
-      }
-      storm.setXY(s.o, s.x, s.y);
+    var d = scriptEl.dataset;
+    var numKeys = {
+      flakes: 'flakes',
+      wind: 'wind',
+      gusts: 'windGusts',
+      windGusts: 'windGusts',
+      speed: 'speed',
+      sway: 'sway',
+      glint: 'glint',
+      minSize: 'minSize',
+      maxSize: 'maxSize',
+      mouseRadius: 'mouseRadius',
+      mouseStrength: 'mouseStrength',
+      parallax: 'scrollParallax',
+      scrollParallax: 'scrollParallax',
+      driftHeight: 'driftMaxHeight',
+      driftMaxHeight: 'driftMaxHeight',
+      driftMeltRate: 'driftMeltRate',
+      elementCapMaxHeight: 'elementCapMaxHeight',
+      frost: 'frostVignette',
+      frostVignette: 'frostVignette',
+      zIndex: 'zIndex',
+      maxDpr: 'maxDpr',
+      opacity: 'opacity'
+    };
+    var boolKeys = {
+      depth: 'depth',
+      bokeh: 'bokeh',
+      drifts: 'drifts',
+      driftWipe: 'driftWipe',
+      shakeOnInteract: 'shakeOnInteract',
+      clickBurst: 'clickBurst',
+      gyroscope: 'gyroscope',
+      pauseOnHidden: 'pauseOnHidden',
+      autoStart: 'autoStart',
+      excludeMobile: 'excludeMobile',
+      freezeOnBlur: 'freezeOnBlur',
+      followMouse: 'followMouse',
+      snowStick: 'snowStick',
+      useTwinkleEffect: 'useTwinkleEffect',
+      useMeltEffect: 'useMeltEffect',
+      usePositionFixed: 'usePositionFixed',
+      accessibility: 'accessibility',
+      adaptiveDensity: 'adaptiveDensity'
+    };
+    var strKeys = {
+      preset: 'preset',
+      shape: 'shape',
+      color: 'color',
+      snowColor: 'snowColor',
+      contrast: 'contrastMode',
+      contrastMode: 'contrastMode',
+      mouse: 'mouseInteraction',
+      mouseInteraction: 'mouseInteraction',
+      accumulate: 'accumulateOn',
+      accumulateOn: 'accumulateOn',
+      character: 'snowCharacter',
+      snowCharacter: 'snowCharacter',
+      target: 'targetElement',
+      targetElement: 'targetElement',
+      className: 'className',
+      reducedMotion: 'respectReducedMotion',
+      respectReducedMotion: 'respectReducedMotion'
     };
 
-    this.stick = function() {
-      if (noFixed || (storm.targetElement !== document.documentElement && storm.targetElement !== document.body)) {
-        s.o.style.top = (screenY+scrollY-storm.flakeHeight)+'px';
-      } else if (storm.flakeBottom) {
-        s.o.style.top = storm.flakeBottom+'px';
-      } else {
-        s.o.style.display = 'none';
-        s.o.style.top = 'auto';
-        s.o.style.bottom = '0%';
-        s.o.style.position = 'fixed';
-        s.o.style.display = 'block';
-      }
-    };
-
-    this.vCheck = function() {
-      if (s.vX>=0 && s.vX<0.2) {
-        s.vX = 0.2;
-      } else if (s.vX<0 && s.vX>-0.2) {
-        s.vX = -0.2;
-      }
-      if (s.vY>=0 && s.vY<0.2) {
-        s.vY = 0.2;
-      }
-    };
-
-    this.move = function() {
-      var vX = s.vX*windOffset, yDiff;
-      s.x += vX;
-      s.y += (s.vY*s.vAmp);
-      if (s.x >= screenX || screenX-s.x < storm.flakeWidth) { // X-axis scroll check
-        s.x = 0;
-      } else if (vX < 0 && s.x-storm.flakeLeftOffset < -storm.flakeWidth) {
-        s.x = screenX-storm.flakeWidth-1; // flakeWidth;
-      }
-      s.refresh();
-      yDiff = screenY+scrollY-s.y+storm.flakeHeight;
-      if (yDiff<storm.flakeHeight) {
-        s.active = 0;
-        if (storm.snowStick) {
-          s.stick();
+    var key;
+    for (key in d) {
+      if (!Object.prototype.hasOwnProperty.call(d, key)) continue;
+      var raw = d[key];
+      if (numKeys[key]) {
+        var n = parseFloat(raw);
+        if (!isNaN(n)) out[numKeys[key]] = n;
+      } else if (boolKeys[key]) {
+        out[boolKeys[key]] = parseBool(raw);
+      } else if (strKeys[key]) {
+        if (strKeys[key] === 'respectReducedMotion' && (raw === 'false' || raw === '0')) {
+          out.respectReducedMotion = false;
+        } else if (strKeys[key] === 'color' && raw.indexOf(',') !== -1) {
+          out.color = raw.split(',').map(function (c) { return c.trim(); }).filter(Boolean);
         } else {
-          s.recycle();
+          out[strKeys[key]] = raw;
+        }
+      }
+    }
+    return out;
+  }
+
+  // --- Offscreen Sprite & Frost Generators ---
+
+  function createCanvas(w, h) {
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
+
+  function resolveEffectiveColor(colorVal, isLightBg, contrastMode) {
+    if (contrastMode === 'none') {
+      return colorVal || '#ffffff';
+    }
+    var rgb = parseColorToRGB(colorVal);
+    var isNearWhite = rgb && (rgb.r > 225 && rgb.g > 225 && rgb.b > 225);
+    if (isLightBg && isNearWhite) {
+      return '#eef7ff';
+    }
+    return colorVal || '#ffffff';
+  }
+
+  function drawSoftSprite(ctx, size, color, tier, isLightBg, contrastMode) {
+    var half = size / 2;
+    var r = half * 0.84;
+    var effectiveColor = resolveEffectiveColor(color, isLightBg, contrastMode);
+    var rgb = parseColorToRGB(effectiveColor) || { r: 255, g: 255, b: 255 };
+    var cFull = 'rgba(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ',';
+
+    if (isLightBg && contrastMode !== 'none') {
+      // Pre-baked cool rim shadow for contrast on white pages (zero per-frame cost!)
+      var shadowGrad = ctx.createRadialGradient(half, half + 1, r * 0.15, half, half + 1, r * 1.12);
+      shadowGrad.addColorStop(0, 'rgba(56, 108, 168, 0.34)');
+      shadowGrad.addColorStop(0.65, 'rgba(72, 130, 192, 0.16)');
+      shadowGrad.addColorStop(1, 'rgba(72, 130, 192, 0)');
+      ctx.fillStyle = shadowGrad;
+      ctx.beginPath();
+      ctx.arc(half, half + 1, r * 1.12, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    var grad = ctx.createRadialGradient(half, half, 0, half, half, r);
+    if (tier === 0) {
+      // Crisp distant/mid flake
+      grad.addColorStop(0, cFull + '1)');
+      grad.addColorStop(0.42, cFull + '0.92)');
+      grad.addColorStop(0.75, cFull + '0.35)');
+      grad.addColorStop(1, cFull + '0)');
+    } else if (tier === 1) {
+      // Soft snow puff
+      grad.addColorStop(0, cFull + '0.96)');
+      grad.addColorStop(0.35, cFull + '0.78)');
+      grad.addColorStop(0.72, cFull + '0.26)');
+      grad.addColorStop(1, cFull + '0)');
+    } else if (tier === 2) {
+      // Optical foreground bokeh with delicate bright inner ring
+      grad.addColorStop(0, cFull + '0.52)');
+      grad.addColorStop(0.58, cFull + '0.46)');
+      grad.addColorStop(0.78, cFull + '0.58)');
+      grad.addColorStop(0.92, cFull + '0.18)');
+      grad.addColorStop(1, cFull + '0)');
+    } else {
+      // Dreamy ultra-near bokeh glow
+      grad.addColorStop(0, cFull + '0.36)');
+      grad.addColorStop(0.55, cFull + '0.28)');
+      grad.addColorStop(0.84, cFull + '0.14)');
+      grad.addColorStop(1, cFull + '0)');
+    }
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(half, half, r, 0, TWO_PI);
+    ctx.fill();
+  }
+
+  function drawCrystalSprite(ctx, size, color, variant, isLightBg, contrastMode) {
+    var half = size / 2;
+    var armLen = half * 0.78;
+    var effectiveColor = resolveEffectiveColor(color, isLightBg, contrastMode);
+    var rgb = parseColorToRGB(effectiveColor) || { r: 255, g: 255, b: 255 };
+    var cStr = 'rgb(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ')';
+
+    // Subtle icy halo behind crystal
+    var halo = ctx.createRadialGradient(half, half, 0, half, half, half * 0.88);
+    if (isLightBg && contrastMode !== 'none') {
+      halo.addColorStop(0, 'rgba(94, 154, 214, 0.28)');
+      halo.addColorStop(0.55, 'rgba(130, 184, 236, 0.14)');
+      halo.addColorStop(1, 'rgba(130, 184, 236, 0)');
+    } else {
+      halo.addColorStop(0, 'rgba(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ',0.32)');
+      halo.addColorStop(0.55, 'rgba(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ',0.10)');
+      halo.addColorStop(1, 'rgba(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ',0)');
+    }
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(half, half, half * 0.88, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(half, half);
+    ctx.strokeStyle = isLightBg && contrastMode !== 'none' ? '#c8e4fb' : cStr;
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (isLightBg && contrastMode !== 'none') {
+      ctx.shadowColor = 'rgba(34, 84, 140, 0.55)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 1;
+    }
+
+    var strokeW = Math.max(1.5, size * 0.042);
+
+    for (var i = 0; i < 6; i++) {
+      ctx.save();
+      ctx.rotate((Math.PI / 3) * i);
+
+      // Main spine
+      ctx.lineWidth = strokeW;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -armLen);
+      ctx.stroke();
+
+      if (variant === 0) {
+        // Classic dendrite with 2 pairs of angled branches
+        ctx.lineWidth = strokeW * 0.78;
+        var b1 = armLen * 0.44;
+        var b2 = armLen * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(0, -b1);
+        ctx.lineTo(-armLen * 0.26, -b1 - armLen * 0.22);
+        ctx.moveTo(0, -b1);
+        ctx.lineTo(armLen * 0.26, -b1 - armLen * 0.22);
+        ctx.moveTo(0, -b2);
+        ctx.lineTo(-armLen * 0.18, -b2 - armLen * 0.16);
+        ctx.moveTo(0, -b2);
+        ctx.lineTo(armLen * 0.18, -b2 - armLen * 0.16);
+        ctx.stroke();
+      } else if (variant === 1) {
+        // Ornate stellar plate with diamond tips
+        ctx.lineWidth = strokeW * 0.75;
+        var mid = armLen * 0.52;
+        ctx.beginPath();
+        ctx.moveTo(0, -mid);
+        ctx.lineTo(-armLen * 0.22, -mid - armLen * 0.16);
+        ctx.moveTo(0, -mid);
+        ctx.lineTo(armLen * 0.22, -mid - armLen * 0.16);
+        ctx.stroke();
+
+        // Tiny diamond near tip
+        var tip = armLen * 0.85;
+        ctx.beginPath();
+        ctx.moveTo(0, -tip - armLen * 0.14);
+        ctx.lineTo(armLen * 0.09, -tip);
+        ctx.lineTo(0, -tip + armLen * 0.12);
+        ctx.lineTo(-armLen * 0.09, -tip);
+        ctx.closePath();
+        ctx.fill();
+      } else if (variant === 2) {
+        // 3-tier delicate herringbone
+        ctx.lineWidth = strokeW * 0.68;
+        for (var t = 1; t <= 3; t++) {
+          var pos = armLen * (0.28 + t * 0.19);
+          var len = armLen * (0.28 - t * 0.055);
+          ctx.beginPath();
+          ctx.moveTo(0, -pos);
+          ctx.lineTo(-len, -pos - len * 0.75);
+          ctx.moveTo(0, -pos);
+          ctx.lineTo(len, -pos - len * 0.75);
+          ctx.stroke();
         }
       } else {
-        if (storm.useMeltEffect && s.active && s.type < 3 && !s.melting && Math.random()>0.998) {
-          // ~1/1000 chance of melting mid-air, with each frame
-          s.melting = true;
-          s.melt();
-          // only incrementally melt one frame
-          // s.melting = false;
+        // Hexagonal rosette plate
+        ctx.lineWidth = strokeW * 0.72;
+        var hPos = armLen * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(0, -hPos);
+        ctx.lineTo(hPos * 0.5, -hPos * 0.866);
+        ctx.moveTo(0, -armLen * 0.72);
+        ctx.lineTo(-armLen * 0.16, -armLen * 0.84);
+        ctx.moveTo(0, -armLen * 0.72);
+        ctx.lineTo(armLen * 0.16, -armLen * 0.84);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // Bright center core
+    ctx.beginPath();
+    ctx.arc(0, 0, strokeW * 1.3, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawPixelSprite(ctx, size, color, variant, isLightBg, contrastMode) {
+    var effectiveColor = resolveEffectiveColor(color, isLightBg, contrastMode);
+    var patterns = [
+      [
+        '..1..',
+        '.111.',
+        '11111',
+        '.111.',
+        '..1..'
+      ],
+      [
+        '1..1..1',
+        '.1.1.1.',
+        '..111..',
+        '1111111',
+        '..111..',
+        '.1.1.1.',
+        '1..1..1'
+      ],
+      [
+        '.1.1.',
+        '11111',
+        '.111.',
+        '11111',
+        '.1.1.'
+      ]
+    ];
+    var pat = patterns[variant % patterns.length];
+    var rows = pat.length;
+    var cell = Math.floor((size * 0.76) / rows);
+    var ox = Math.floor((size - rows * cell) / 2);
+    var oy = ox;
+
+    if (isLightBg && contrastMode !== 'none') {
+      ctx.fillStyle = 'rgba(42, 92, 150, 0.38)';
+      for (var sr = 0; sr < rows; sr++) {
+        for (var sc = 0; sc < rows; sc++) {
+          if (pat[sr].charAt(sc) === '1') {
+            ctx.fillRect(ox + sc * cell + 2, oy + sr * cell + 2, cell, cell);
+          }
         }
-        if (storm.useTwinkleEffect) {
-          if (s.twinkleFrame < 0) {
-            if (Math.random() > 0.97) {
-              s.twinkleFrame = parseInt(Math.random() * 8, 10);
-            }
+      }
+      ctx.fillStyle = '#c4e2fb';
+    } else {
+      ctx.fillStyle = effectiveColor;
+    }
+
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < rows; c++) {
+        if (pat[r].charAt(c) === '1') {
+          ctx.fillRect(ox + c * cell, oy + r * cell, cell, cell);
+        }
+      }
+    }
+  }
+
+  function drawSakuraSprite(ctx, size, color, variant, isLightBg, contrastMode) {
+    var half = size / 2;
+    var s = half * 0.75;
+    ctx.save();
+    ctx.translate(half, half);
+    ctx.rotate((variant - 1) * 0.25);
+
+    if (isLightBg && contrastMode !== 'none') {
+      ctx.shadowColor = 'rgba(180, 70, 105, 0.26)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 1;
+    }
+
+    var grad = ctx.createLinearGradient(0, -s, 0, s);
+    grad.addColorStop(0, '#fff5f8');
+    grad.addColorStop(0.45, color || '#ffb7c5');
+    grad.addColorStop(1, '#f48fb1');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, s * 0.85);
+    ctx.bezierCurveTo(-s * 0.95, s * 0.25, -s * 0.85, -s * 0.85, -s * 0.16, -s * 0.92);
+    // Signature cherry blossom petal notch
+    ctx.lineTo(0, -s * 0.62);
+    ctx.lineTo(s * 0.16, -s * 0.92);
+    ctx.bezierCurveTo(s * 0.85, -s * 0.85, s * 0.95, s * 0.25, 0, s * 0.85);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCharacterSprite(ctx, size, color, ch, isLightBg, contrastMode) {
+    var half = size / 2;
+    var effectiveColor = resolveEffectiveColor(color, isLightBg, contrastMode);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = Math.round(size * 0.68) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+    if (isLightBg && contrastMode !== 'none') {
+      ctx.shadowColor = 'rgba(36, 82, 134, 0.48)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 1;
+      ctx.fillStyle = '#c4e3fc';
+    } else {
+      ctx.fillStyle = effectiveColor;
+    }
+    ctx.fillText(ch, half, half + 1);
+    ctx.restore();
+  }
+
+  function drawFrostBranch(ctx, x, y, angle, len, depth) {
+    if (depth <= 0 || len < 4) return;
+    var ex = x + Math.cos(angle) * len;
+    var ey = y + Math.sin(angle) * len;
+    ctx.lineWidth = Math.max(0.6, depth * 0.52);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    var mx = x + (ex - x) * 0.55;
+    var my = y + (ey - y) * 0.55;
+    drawFrostBranch(ctx, mx, my, angle - 0.52, len * 0.52, depth - 1);
+    drawFrostBranch(ctx, mx, my, angle + 0.52, len * 0.52, depth - 1);
+    drawFrostBranch(ctx, ex, ey, angle + (depth % 2 === 0 ? 0.12 : -0.12), len * 0.66, depth - 1);
+  }
+
+  function buildFrostLayer(width, height, isLightBg) {
+    var c = createCanvas(Math.max(1, width), Math.max(1, height));
+    var ctx = c.getContext('2d');
+    var cornerR = Math.min(width, height) * 0.42;
+    var corners = [
+      { x: 0, y: 0, baseA: Math.PI * 0.25 },
+      { x: width, y: 0, baseA: Math.PI * 0.75 },
+      { x: 0, y: height, baseA: -Math.PI * 0.25 },
+      { x: width, y: height, baseA: -Math.PI * 0.75 }
+    ];
+
+    var mistRGB = isLightBg ? '148, 198, 240' : '205, 232, 255';
+    var crystalRGB = isLightBg ? '100, 162, 218' : '225, 244, 255';
+
+    for (var i = 0; i < corners.length; i++) {
+      var cn = corners[i];
+      var g = ctx.createRadialGradient(cn.x, cn.y, 0, cn.x, cn.y, cornerR);
+      g.addColorStop(0, 'rgba(' + mistRGB + ', 0.42)');
+      g.addColorStop(0.42, 'rgba(' + mistRGB + ', 0.16)');
+      g.addColorStop(1, 'rgba(' + mistRGB + ', 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+
+      // Delicate crystalline fern fronds in each corner
+      ctx.save();
+      ctx.strokeStyle = 'rgba(' + crystalRGB + ', 0.32)';
+      ctx.lineCap = 'round';
+      var reach = Math.min(95, cornerR * 0.34);
+      drawFrostBranch(ctx, cn.x, cn.y, cn.baseA, reach, 4);
+      drawFrostBranch(ctx, cn.x, cn.y, cn.baseA - 0.44, reach * 0.76, 3);
+      drawFrostBranch(ctx, cn.x, cn.y, cn.baseA + 0.44, reach * 0.76, 3);
+      ctx.restore();
+    }
+    return c;
+  }
+
+  // --- Core Snowstorm Instance ---
+
+  function SnowstormInstance(initialOptions) {
+    var self = this;
+
+    // Internal options state
+    this._opts = {};
+    var k;
+    for (k in DEFAULTS) {
+      if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) {
+        this._opts[k] = DEFAULTS[k];
+      }
+    }
+
+    // Track whether user explicitly overrode specific legacy/modern keys
+    this._explicit = {};
+
+    // Runtime state
+    this.active = false;
+    this.disabled = false;
+    this._started = false;
+    this._destroyed = false;
+    this._rafId = null;
+    this._lastTime = 0;
+    this._elapsed = 0;
+
+    // Canvas & layout
+    this._canvas = null;
+    this._ctx = null;
+    this._container = null;
+    this._isWindowTarget = true;
+    this._width = 0;
+    this._height = 0;
+    this._dpr = 1;
+    this._isLightBg = false;
+    this._bgCheckTimer = 0;
+
+    // Sprite atlas & frost layer
+    this._sprites = [];
+    this._bokehSprites = [];
+    this._spriteDirty = true;
+    this._frostCanvas = null;
+    this._frostDirty = true;
+
+    // Zero-GC Structure-of-Arrays particle pools
+    this._count = 0;
+    this._capacity = 0;
+    this._x = null;
+    this._y = null;
+    this._z = null;
+    this._vx = null;
+    this._vy = null;
+    this._size = null;
+    this._phase = null;
+    this._swayFreq = null;
+    this._swayAmp = null;
+    this._rot = null;
+    this._rotSpeed = null;
+    this._tumblePhase = null;
+    this._tumbleSpeed = null;
+    this._alpha = null;
+    this._glintPhase = null;
+    this._glintSpeed = null;
+    this._spriteIdx = null;
+    this._isBokeh = null;
+    this._melting = null;
+    this._meltProg = null;
+    this._pushVx = null;
+    this._pushVy = null;
+
+    // Burst / splash particle ring buffer (click bursts, drift wipe, element shake)
+    this._burstCap = 240;
+    this._burstHead = 0;
+    this._bx = new Float32Array(this._burstCap);
+    this._by = new Float32Array(this._burstCap);
+    this._bvx = new Float32Array(this._burstCap);
+    this._bvy = new Float32Array(this._burstCap);
+    this._bsize = new Float32Array(this._burstCap);
+    this._blife = new Float32Array(this._burstCap);
+    this._bmaxLife = new Float32Array(this._burstCap);
+
+    // Wind & pointer physics
+    this._windCurrent = 0.3;
+    this._windTarget = 0.3;
+    this._windMouseBias = 0;
+    this._gyroWind = 0;
+    this._mouseX = -9999;
+    this._mouseY = -9999;
+    this._prevMouseX = -9999;
+    this._prevMouseY = -9999;
+    this._mouseVx = 0;
+    this._mouseVy = 0;
+    this._mouseActive = false;
+
+    // Scroll parallax & updraft
+    this._lastScrollY = window.scrollY || 0;
+    this._scrollImpulse = 0;
+
+    // Bottom snowdrift 1D heightmap
+    this._driftBinSize = 4;
+    this._driftCols = 0;
+    this._driftHeights = new Float32Array(0);
+
+    // DOM Element accumulation caps
+    this._elementCaps = [];
+    this._capMap = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+    this._capsSyncTimer = 0;
+
+    // Reduced motion query
+    this._reducedMotionMql = null;
+    this._prefersReducedMotion = false;
+    if (window.matchMedia) {
+      try {
+        this._reducedMotionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+        this._prefersReducedMotion = this._reducedMotionMql.matches;
+      } catch (e) {
+        this._prefersReducedMotion = false;
+      }
+    }
+
+    // Visibility / Intersection pause flags
+    this._hiddenByTab = false;
+    this._hiddenByViewport = false;
+    this._hiddenByBlur = false;
+    this._resizeObserver = null;
+    this._intersectionObserver = null;
+
+    // Real live performance telemetry
+    this._stats = {
+      fps: 0,
+      frameTimeMs: 0,
+      drawTimeMs: 0,
+      activeFlakes: 0,
+      totalFlakes: 0,
+      domNodes: 0,
+      dpr: 1,
+      windX: 0,
+      driftAvgHeight: 0,
+      cappedElements: 0,
+      isLightBg: false,
+      reducedMotionActive: false,
+      renderer: 'canvas-2d'
+    };
+    this._fpsFrames = 0;
+    this._fpsAccum = 0;
+    this._smoothFrameMs = 16.6;
+    this._smoothDrawMs = 0.5;
+
+    // Bound event handlers (clean attach/detach)
+    this._onResize = function () { self._handleResize(); };
+    this._onScroll = function () { self._handleScroll(); };
+    this._onPointerMove = function (e) { self._handlePointerMove(e); };
+    this._onPointerLeave = function () { self._mouseActive = false; };
+    this._onClick = function (e) { self._handleClick(e); };
+    this._onVisibility = function () { self._handleVisibility(); };
+    this._onBlur = function () { if (self._opts.freezeOnBlur) { self._hiddenByBlur = true; self._syncLoop(); } };
+    this._onFocus = function () { if (self._hiddenByBlur) { self._hiddenByBlur = false; self._syncLoop(); } };
+    this._onGyro = function (e) {
+      if (!self._opts.gyroscope || e.gamma == null) return;
+      self._gyroWind = clamp(e.gamma / 22, -2.5, 2.5);
+    };
+    this._onReducedMotionChange = function (e) {
+      self._prefersReducedMotion = Boolean(e.matches);
+      self._syncLoop();
+    };
+    this._tick = function (now) { self._loop(now); };
+
+    // Legacy `flakes` array compatibility getter
+    this._legacyFlakesProxy = [];
+
+    if (initialOptions && typeof initialOptions === 'object') {
+      this.configure(initialOptions);
+    }
+  }
+
+  // Expose live-reactive getters/setters on prototype for BOTH modern and legacy properties!
+  var reactiveKeys = Object.keys(DEFAULTS);
+  for (var ri = 0; ri < reactiveKeys.length; ri++) {
+    (function (prop) {
+      Object.defineProperty(SnowstormInstance.prototype, prop, {
+        configurable: true,
+        enumerable: true,
+        get: function () {
+          return this._opts[prop];
+        },
+        set: function (val) {
+          var patch = {};
+          patch[prop] = val;
+          this.configure(patch);
+        }
+      });
+    }(reactiveKeys[ri]));
+  }
+
+  Object.defineProperty(SnowstormInstance.prototype, 'flakesList', {
+    get: function () { return this._legacyFlakesProxy; }
+  });
+
+  // --- Configuration & Preset Management ---
+
+  SnowstormInstance.prototype.configure = function (options) {
+    if (!options || typeof options !== 'object') {
+      return this;
+    }
+
+    var needsSprites = false;
+    var needsFrost = false;
+    var needsContrast = false;
+    var needsShapeReassign = false;
+    var needsResize = false;
+    var needsPoolResize = false;
+    var needsCapsRefresh = false;
+
+    // If a preset is supplied, apply its base properties first, then apply any explicit overrides in the same call
+    if (options.preset && PRESETS[options.preset]) {
+      var p = PRESETS[options.preset];
+      this._opts.preset = options.preset;
+      for (var pk in p) {
+        if (Object.prototype.hasOwnProperty.call(p, pk) && !Object.prototype.hasOwnProperty.call(options, pk)) {
+          this._opts[pk] = p[pk];
+        }
+      }
+      this._opts.snowColor = Array.isArray(p.color) ? p.color[0] : (p.color || '#ffffff');
+      this._opts.flakesMax = p.flakes;
+      needsSprites = true;
+      needsShapeReassign = true;
+      needsFrost = true;
+      needsPoolResize = true;
+    }
+
+    for (var key in options) {
+      if (!Object.prototype.hasOwnProperty.call(options, key)) continue;
+      if (key === 'preset') continue;
+      var val = options[key];
+      this._opts[key] = val;
+      this._explicit[key] = true;
+
+      // Legacy compatibility mappings
+      if (key === 'snowColor') {
+        if (!Object.prototype.hasOwnProperty.call(options, 'color')) {
+          this._opts.color = val;
+        }
+        needsSprites = true;
+      } else if (key === 'color') {
+        needsSprites = true;
+      } else if (key === 'snowCharacter') {
+        if (val && val !== '&bull;' && !Object.prototype.hasOwnProperty.call(options, 'shape')) {
+          this._opts.shape = 'character';
+        }
+        needsSprites = true;
+      } else if (key === 'shape' || key === 'contrastMode' || key === 'bokeh') {
+        needsSprites = true;
+        if (key === 'shape') needsShapeReassign = true;
+        if (key === 'contrastMode') {
+          needsContrast = true;
+          needsFrost = true;
+        }
+        if (key === 'bokeh') needsPoolResize = true;
+      } else if (key === 'useTwinkleEffect') {
+        if (!Object.prototype.hasOwnProperty.call(options, 'glint')) {
+          this._opts.glint = val ? 0.78 : 0.0;
+        }
+      } else if (key === 'snowStick') {
+        if (!Object.prototype.hasOwnProperty.call(options, 'drifts')) {
+          this._opts.drifts = Boolean(val);
+        }
+      } else if (key === 'followMouse') {
+        if (!Object.prototype.hasOwnProperty.call(options, 'mouseInteraction')) {
+          this._opts.mouseInteraction = val ? 'vortex' : 'none';
+        }
+      } else if (key === 'flakesMaxActive') {
+        if (val != null && !Object.prototype.hasOwnProperty.call(options, 'flakes')) {
+          this._opts.flakes = Math.max(1, parseInt(val, 10) || 64);
+          needsPoolResize = true;
+        }
+      } else if (key === 'flakesMax') {
+        if (!this._explicit.flakesMaxActive && !Object.prototype.hasOwnProperty.call(options, 'flakes')) {
+          this._opts.flakes = Math.max(1, parseInt(val, 10) || 128);
+          needsPoolResize = true;
+        }
+      } else if (key === 'flakes' || key === 'adaptiveDensity' || key === 'minSize' || key === 'maxSize' || key === 'depth') {
+        needsPoolResize = true;
+      } else if (key === 'vMaxY') {
+        if (!Object.prototype.hasOwnProperty.call(options, 'speed')) {
+          this._opts.speed = clamp((parseFloat(val) || 4) / 4, 0.25, 3.5);
+        }
+      } else if (key === 'vMaxX') {
+        if (!Object.prototype.hasOwnProperty.call(options, 'wind')) {
+          this._opts.wind = clamp(((parseFloat(val) || 5) - 3) * 0.35, -3, 3);
+        }
+      } else if (key === 'frostVignette') {
+        needsFrost = true;
+      } else if (key === 'zIndex' && this._canvas) {
+        this._canvas.style.zIndex = String(val);
+      } else if (key === 'className' && this._canvas) {
+        this._canvas.className = val || '';
+      } else if (key === 'usePositionFixed' && this._canvas && this._isWindowTarget) {
+        this._canvas.style.position = val ? 'fixed' : 'absolute';
+        needsResize = true;
+      } else if (key === 'maxDpr' || key === 'flakeBottom' || key === 'flakeLeftOffset' || key === 'flakeRightOffset') {
+        needsResize = true;
+      } else if (key === 'accumulateOn') {
+        needsCapsRefresh = true;
+      } else if (key === 'wind') {
+        this._windTarget = parseFloat(val) || 0;
+      } else if (key === 'respectReducedMotion' || key === 'simulateReducedMotion' || key === 'freezeOnBlur' || key === 'pauseOnHidden') {
+        if (this._started) this._syncLoop();
+      }
+    }
+
+    if (needsSprites) this._spriteDirty = true;
+    if (needsFrost) this._frostDirty = true;
+
+    if (this._started) {
+      if (needsContrast) this._refreshContrast(true);
+      if (needsResize) this._handleResize();
+      if (needsSprites) this._rebuildSprites();
+      if (needsPoolResize) this._ensureFlakeCount(this._computeDesiredFlakes());
+      if (needsShapeReassign) {
+        var sCount = Math.max(1, this._sprites.length);
+        for (var si = 0; si < this._count; si++) {
+          if (this._opts.shape === 'mixed' && sCount >= 7) {
+            this._spriteIdx[si] = this._z[si] < 0.42
+              ? Math.floor(Math.random() * 3)
+              : 3 + Math.floor(Math.random() * (sCount - 3));
           } else {
-            s.twinkleFrame--;
-            if (!opacitySupported) {
-              s.o.style.visibility = (s.twinkleFrame && s.twinkleFrame % 2 === 0 ? 'hidden' : 'visible');
-            } else {
-              s.o.style.opacity = (s.twinkleFrame && s.twinkleFrame % 2 === 0 ? 0 : 1);
+            this._spriteIdx[si] = Math.floor(Math.random() * sCount);
+          }
+        }
+      }
+      if (needsCapsRefresh) this._refreshElementCaps(true);
+      if (needsFrost && this._opts.frostVignette > 0) this._rebuildFrost();
+    }
+
+    return this;
+  };
+
+  SnowstormInstance.prototype.setPreset = function (presetName, extraOverrides) {
+    if (!PRESETS[presetName]) return this;
+    var merged = { preset: presetName };
+    if (extraOverrides) {
+      for (var k in extraOverrides) {
+        if (Object.prototype.hasOwnProperty.call(extraOverrides, k)) {
+          merged[k] = extraOverrides[k];
+        }
+      }
+    }
+    return this.configure(merged);
+  };
+
+  SnowstormInstance.prototype.setWind = function (windX) {
+    this._opts.wind = parseFloat(windX) || 0;
+    this._windTarget = this._opts.wind;
+    return this;
+  };
+
+  SnowstormInstance.prototype.randomizeWind = function () {
+    var max = Math.max(0.5, (this._opts.vMaxX || 5) * 0.45);
+    var dir = Math.random() < 0.5 ? -1 : 1;
+    this.setWind(dir * rand(0.2, max));
+    return this;
+  };
+
+  // --- Lifecycle: start / stop / freeze / resume / toggleSnow / show / destroy ---
+
+  SnowstormInstance.prototype.start = function (fromOnLoad) {
+    if (this._destroyed) return this;
+    if (this._started) {
+      if (fromOnLoad) return this;
+      this.show();
+      this.resume();
+      return this;
+    }
+    if (this._opts.excludeMobile && IS_MOBILE) {
+      return this;
+    }
+
+    this._resolveContainer();
+    if (!this._container) return this;
+
+    this._createCanvas();
+    this._handleResize();
+    this._refreshContrast(true);
+    this._rebuildSprites();
+    if (this._opts.frostVignette > 0) {
+      this._rebuildFrost();
+    }
+
+    this._windCurrent = this._opts.wind || 0;
+    this._windTarget = this._windCurrent;
+    this._ensureFlakeCount(this._computeDesiredFlakes(), true);
+    this._refreshElementCaps(true);
+
+    this._bindEvents();
+    this._started = true;
+    this.active = true;
+    this.disabled = false;
+    this._lastTime = performance.now();
+    this._syncLoop();
+
+    return this;
+  };
+
+  SnowstormInstance.prototype.freeze = function () {
+    if (this.disabled) return false;
+    this.disabled = true;
+    this._stopLoop();
+    return true;
+  };
+
+  SnowstormInstance.prototype.resume = function () {
+    if (!this._started) {
+      this.start();
+      return true;
+    }
+    if (!this.disabled) return false;
+    this.disabled = false;
+    this._lastTime = performance.now();
+    this._syncLoop();
+    return true;
+  };
+
+  SnowstormInstance.prototype.show = function () {
+    if (this._canvas) {
+      this._canvas.style.display = 'block';
+    }
+    return this;
+  };
+
+  SnowstormInstance.prototype.stop = function () {
+    this.active = false;
+    this.freeze();
+    if (this._canvas) {
+      this._canvas.style.display = 'none';
+    }
+    return this;
+  };
+
+  SnowstormInstance.prototype.toggleSnow = function () {
+    if (!this._started) {
+      this.start();
+      return;
+    }
+    this.active = !this.active;
+    if (this.active) {
+      this.show();
+      this.resume();
+    } else {
+      this.stop();
+    }
+  };
+
+  SnowstormInstance.prototype.clearDrifts = function () {
+    if (this._driftHeights && this._driftHeights.length) {
+      this._driftHeights.fill(0);
+    }
+    this._stats.driftAvgHeight = 0;
+    for (var i = 0; i < this._elementCaps.length; i++) {
+      this._elementCaps[i].heights.fill(0);
+      this._elementCaps[i].maxAccum = 0;
+    }
+    return this;
+  };
+
+  SnowstormInstance.prototype.shakeAll = function () {
+    for (var i = 0; i < this._elementCaps.length; i++) {
+      this._shakeCap(this._elementCaps[i], 0);
+    }
+    // Also puff up a little snow from bottom drift
+    if (this._driftCols > 0) {
+      for (var c = 0; c < this._driftCols; c += 6) {
+        if (this._driftHeights[c] > 2) {
+          this._spawnBurst(c * this._driftBinSize, this._height - this._driftHeights[c], 2, 1.1);
+          this._driftHeights[c] *= 0.35;
+        }
+      }
+    }
+    return this;
+  };
+
+  SnowstormInstance.prototype.burst = function (x, y, count) {
+    this._spawnBurst(x, y, count || 18, 1.3);
+    return this;
+  };
+
+  SnowstormInstance.prototype.injectPointer = function (x, y, active) {
+    if (!active) {
+      this._mouseActive = false;
+      this._windMouseBias = 0;
+      return this;
+    }
+    this._applyLocalPointer(x, y);
+    return this;
+  };
+
+  SnowstormInstance.prototype.getStats = function () {
+    var rmActive = (this._prefersReducedMotion || Boolean(this._opts.simulateReducedMotion)) && this._opts.respectReducedMotion !== false;
+    return {
+      fps: this._stats.fps,
+      frameTimeMs: Math.round(this._stats.frameTimeMs * 100) / 100,
+      drawTimeMs: Math.round(this._stats.drawTimeMs * 100) / 100,
+      activeFlakes: this._stats.activeFlakes,
+      totalFlakes: this._count,
+      domNodes: this._canvas && this._canvas.parentNode ? 1 : 0,
+      dpr: this._dpr,
+      windX: Math.round(this._windCurrent * 100) / 100,
+      driftAvgHeight: Math.round(this._stats.driftAvgHeight * 10) / 10,
+      cappedElements: this._elementCaps.length,
+      isLightBg: this._isLightBg,
+      reducedMotionActive: rmActive,
+      renderer: 'canvas-2d'
+    };
+  };
+
+  SnowstormInstance.prototype.destroy = function () {
+    this._stopLoop();
+    this._unbindEvents();
+    if (this._canvas && this._canvas.parentNode) {
+      this._canvas.parentNode.removeChild(this._canvas);
+    }
+    this._canvas = null;
+    this._ctx = null;
+    this._elementCaps = [];
+    this._sprites = [];
+    this._bokehSprites = [];
+    this._frostCanvas = null;
+    this._started = false;
+    this.active = false;
+    this.disabled = true;
+    this._destroyed = true;
+    return this;
+  };
+
+  // --- DOM Setup & Event Wiring ---
+
+  SnowstormInstance.prototype._resolveContainer = function () {
+    var target = this._opts.targetElement;
+    if (typeof target === 'string') {
+      target = document.getElementById(target) || document.querySelector(target);
+      if (!target) {
+        throw new Error('Snowstorm: Unable to find targetElement "' + this._opts.targetElement + '"');
+      }
+    }
+    if (!target || target === document.body || target === document.documentElement) {
+      this._container = document.body || document.documentElement;
+      this._isWindowTarget = true;
+    } else {
+      this._container = target;
+      this._isWindowTarget = false;
+      try {
+        var pos = window.getComputedStyle(target).position;
+        if (pos === 'static') {
+          target.style.position = 'relative';
+        }
+      } catch (e) {}
+    }
+  };
+
+  SnowstormInstance.prototype._createCanvas = function () {
+    var canvas = document.createElement('canvas');
+    canvas.setAttribute('data-snowstorm', VERSION);
+    if (this._opts.accessibility) {
+      canvas.setAttribute('aria-hidden', 'true');
+      canvas.setAttribute('role', 'presentation');
+    }
+    if (this._opts.className) {
+      canvas.className = this._opts.className;
+    }
+
+    var s = canvas.style;
+    s.pointerEvents = 'none';
+    s.display = 'block';
+    s.left = (this._opts.flakeLeftOffset || 0) + 'px';
+    s.top = '0px';
+    s.margin = '0';
+    s.padding = '0';
+    s.border = '0';
+    s.background = 'transparent';
+    s.zIndex = String(this._opts.zIndex);
+
+    if (this._isWindowTarget && this._opts.usePositionFixed) {
+      s.position = 'fixed';
+    } else {
+      s.position = 'absolute';
+    }
+
+    this._container.appendChild(canvas);
+    this._canvas = canvas;
+    this._ctx = canvas.getContext('2d', { alpha: true });
+    this._stats.domNodes = 1;
+  };
+
+  SnowstormInstance.prototype._bindEvents = function () {
+    window.addEventListener('resize', this._onResize, { passive: true });
+    window.addEventListener('scroll', this._onScroll, { passive: true });
+    window.addEventListener('pointermove', this._onPointerMove, { passive: true });
+    document.addEventListener('pointerleave', this._onPointerLeave, { passive: true });
+    window.addEventListener('click', this._onClick, { passive: true });
+    document.addEventListener('visibilitychange', this._onVisibility);
+    window.addEventListener('blur', this._onBlur);
+    window.addEventListener('focus', this._onFocus);
+
+    if (window.DeviceOrientationEvent) {
+      window.addEventListener('deviceorientation', this._onGyro, { passive: true });
+    }
+    if (this._reducedMotionMql) {
+      if (this._reducedMotionMql.addEventListener) {
+        this._reducedMotionMql.addEventListener('change', this._onReducedMotionChange);
+      } else if (this._reducedMotionMql.addListener) {
+        this._reducedMotionMql.addListener(this._onReducedMotionChange);
+      }
+    }
+
+    if (!this._isWindowTarget && typeof ResizeObserver !== 'undefined') {
+      var self = this;
+      this._resizeObserver = new ResizeObserver(function () {
+        self._handleResize();
+      });
+      this._resizeObserver.observe(this._container);
+    }
+
+    if (!this._isWindowTarget && typeof IntersectionObserver !== 'undefined') {
+      var self2 = this;
+      this._intersectionObserver = new IntersectionObserver(function (entries) {
+        if (entries && entries[0]) {
+          self2._hiddenByViewport = !entries[0].isIntersecting;
+          self2._syncLoop();
+        }
+      }, { threshold: 0.01 });
+      this._intersectionObserver.observe(this._container);
+    }
+  };
+
+  SnowstormInstance.prototype._unbindEvents = function () {
+    window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('scroll', this._onScroll);
+    window.removeEventListener('pointermove', this._onPointerMove);
+    document.removeEventListener('pointerleave', this._onPointerLeave);
+    window.removeEventListener('click', this._onClick);
+    document.removeEventListener('visibilitychange', this._onVisibility);
+    window.removeEventListener('blur', this._onBlur);
+    window.removeEventListener('focus', this._onFocus);
+    window.removeEventListener('deviceorientation', this._onGyro);
+
+    if (this._reducedMotionMql) {
+      if (this._reducedMotionMql.removeEventListener) {
+        this._reducedMotionMql.removeEventListener('change', this._onReducedMotionChange);
+      } else if (this._reducedMotionMql.removeListener) {
+        this._reducedMotionMql.removeListener(this._onReducedMotionChange);
+      }
+    }
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
+    if (this._intersectionObserver) {
+      this._intersectionObserver.disconnect();
+      this._intersectionObserver = null;
+    }
+  };
+
+  SnowstormInstance.prototype._handleVisibility = function () {
+    this._hiddenByTab = this._opts.pauseOnHidden && document.visibilityState === 'hidden';
+    this._syncLoop();
+  };
+
+  SnowstormInstance.prototype._shouldRun = function () {
+    if (!this._started || this.disabled || !this.active || this._destroyed) return false;
+    if (this._hiddenByTab || this._hiddenByViewport || this._hiddenByBlur) return false;
+    var rm = this._prefersReducedMotion || Boolean(this._opts.simulateReducedMotion);
+    if (rm && this._opts.respectReducedMotion === 'pause') return false;
+    return true;
+  };
+
+  SnowstormInstance.prototype._syncLoop = function () {
+    if (this._shouldRun()) {
+      if (!this._rafId) {
+        this._lastTime = performance.now();
+        this._rafId = window.requestAnimationFrame(this._tick);
+      }
+    } else {
+      this._stopLoop();
+    }
+  };
+
+  SnowstormInstance.prototype._stopLoop = function () {
+    if (this._rafId) {
+      window.cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
+  };
+
+  SnowstormInstance.prototype._handleResize = function () {
+    if (!this._canvas) return;
+    var leftOff = this._opts.flakeLeftOffset || 0;
+    var rightOff = this._opts.flakeRightOffset || 0;
+    var w, h;
+
+    if (this._isWindowTarget) {
+      w = Math.max(1, (window.innerWidth || document.documentElement.clientWidth || 320) - leftOff - rightOff);
+      if (this._opts.usePositionFixed) {
+        h = Math.max(1, this._opts.flakeBottom || window.innerHeight || document.documentElement.clientHeight || 320);
+      } else {
+        h = Math.max(1, this._opts.flakeBottom || Math.max(document.body.scrollHeight, window.innerHeight));
+      }
+    } else {
+      w = Math.max(1, this._container.clientWidth - leftOff - rightOff);
+      h = Math.max(1, this._opts.flakeBottom || this._container.clientHeight);
+    }
+
+    var dpr = Math.min(window.devicePixelRatio || 1, this._opts.maxDpr || 2);
+    var oldCols = this._driftCols;
+    var oldHeights = this._driftHeights;
+
+    this._width = w;
+    this._height = h;
+    this._dpr = dpr;
+
+    this._canvas.style.left = leftOff + 'px';
+    this._canvas.style.width = w + 'px';
+    this._canvas.style.height = h + 'px';
+    this._canvas.width = Math.round(w * dpr);
+    this._canvas.height = Math.round(h * dpr);
+
+    // Resize 1D bottom drift heightmap while preserving existing snow profile
+    var newCols = Math.ceil(w / this._driftBinSize) + 2;
+    if (newCols !== oldCols) {
+      var nextHeights = new Float32Array(newCols);
+      if (oldCols > 1 && oldHeights.length) {
+        for (var i = 0; i < newCols; i++) {
+          var srcIdx = Math.min(oldCols - 1, Math.floor((i / newCols) * oldCols));
+          nextHeights[i] = oldHeights[srcIdx];
+        }
+      }
+      this._driftCols = newCols;
+      this._driftHeights = nextHeights;
+    }
+
+    this._frostDirty = true;
+    if (this._started && this._opts.frostVignette > 0) {
+      this._rebuildFrost();
+    }
+    if (this._opts.adaptiveDensity && this._started) {
+      this._ensureFlakeCount(this._computeDesiredFlakes());
+    }
+    this._refreshElementCaps(false);
+  };
+
+  SnowstormInstance.prototype._handleScroll = function () {
+    var sy = window.scrollY || document.documentElement.scrollTop || 0;
+    var dy = sy - this._lastScrollY;
+    this._lastScrollY = sy;
+
+    if (this._isWindowTarget && this._opts.usePositionFixed && this._opts.scrollParallax > 0 && Math.abs(dy) < 400) {
+      var pFactor = this._opts.scrollParallax;
+      var h = this._height || 1;
+      for (var i = 0; i < this._count; i++) {
+        // Nearer flakes shift faster than distant flakes for genuine 3D parallax
+        var depthScale = 0.12 + this._z[i] * 0.88;
+        this._y[i] -= dy * pFactor * depthScale;
+        if (this._y[i] < -30) this._y[i] += h + 60;
+        else if (this._y[i] > h + 30) this._y[i] -= h + 60;
+      }
+      this._scrollImpulse = clamp(this._scrollImpulse - dy * 0.65 * pFactor, -220, 220);
+    }
+
+    if (this._elementCaps.length) {
+      this._updateCapRects();
+    }
+  };
+
+  SnowstormInstance.prototype._toLocalPoint = function (clientX, clientY) {
+    if (this._isWindowTarget && this._opts.usePositionFixed) {
+      return { x: clientX - (this._opts.flakeLeftOffset || 0), y: clientY };
+    }
+    var rect = this._canvas ? this._canvas.getBoundingClientRect() : { left: 0, top: 0 };
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  };
+
+  SnowstormInstance.prototype._handlePointerMove = function (e) {
+    var pt = this._toLocalPoint(e.clientX, e.clientY);
+    this._applyLocalPointer(pt.x, pt.y);
+  };
+
+  SnowstormInstance.prototype._applyLocalPointer = function (nx, ny) {
+    if (this._mouseActive) {
+      var dx = nx - this._mouseX;
+      var dy = ny - this._mouseY;
+      this._mouseVx = lerp(this._mouseVx, clamp(dx * 16, -900, 900), 0.45);
+      this._mouseVy = lerp(this._mouseVy, clamp(dy * 16, -900, 900), 0.45);
+    }
+    this._prevMouseX = this._mouseX;
+    this._prevMouseY = this._mouseY;
+    this._mouseX = nx;
+    this._mouseY = ny;
+    this._mouseActive = nx >= -40 && nx <= this._width + 40 && ny >= -40 && ny <= this._height + 40;
+
+    // Global mouse-to-wind steering when mouseInteraction === 'wind'
+    if (this._opts.mouseInteraction === 'wind' && this._width > 0) {
+      var norm = (nx / this._width) * 2 - 1; // -1..+1
+      this._windMouseBias = norm * 2.6 * (this._opts.mouseStrength || 1);
+    } else {
+      this._windMouseBias = 0;
+    }
+
+    // Carve through bottom snowdrift with cursor!
+    if (this._opts.drifts && this._opts.driftWipe && this._driftCols > 0) {
+      var maxH = this._opts.driftMaxHeight || 44;
+      if (ny > this._height - maxH - 28 && ny <= this._height + 16) {
+        var speed = Math.hypot(this._mouseVx, this._mouseVy);
+        if (speed > 40) {
+          this._carveDrift(nx, ny, this._mouseVx);
+        }
+      }
+    }
+
+    // Shake snow off DOM elements if brushing swiftly across their top edge
+    if (this._opts.shakeOnInteract && this._elementCaps.length) {
+      var moveSpeed = Math.hypot(this._mouseVx, this._mouseVy);
+      if (moveSpeed > 260) {
+        for (var i = 0; i < this._elementCaps.length; i++) {
+          var cap = this._elementCaps[i];
+          if (!cap.visible) continue;
+          if (nx >= cap.left && nx <= cap.right && ny >= cap.top - 22 && ny <= cap.top + 18) {
+            this._shakeCap(cap, clamp(this._mouseVx * 0.25, -120, 120), nx);
+          }
+        }
+      }
+    }
+  };
+
+  SnowstormInstance.prototype._handleClick = function (e) {
+    var pt = this._toLocalPoint(e.clientX, e.clientY);
+    if (pt.x < 0 || pt.x > this._width || pt.y < 0 || pt.y > this._height) return;
+
+    // Clicking on a snow-capped element shakes its entire cap loose!
+    if (this._opts.shakeOnInteract && this._elementCaps.length) {
+      for (var i = 0; i < this._elementCaps.length; i++) {
+        var cap = this._elementCaps[i];
+        if (!cap.visible) continue;
+        if (pt.x >= cap.left && pt.x <= cap.right && pt.y >= cap.top - 16 && pt.y <= cap.bottom) {
+          this._shakeCap(cap, 0);
+        }
+      }
+    }
+
+    // Tactile snow burst on click
+    if (this._opts.clickBurst) {
+      this._spawnBurst(pt.x, pt.y, 16, 1.0);
+      // Push nearby active flakes gently outward
+      var rad = 110;
+      var rad2 = rad * rad;
+      for (var j = 0; j < this._count; j++) {
+        var dx = this._x[j] - pt.x;
+        var dy = this._y[j] - pt.y;
+        var d2 = dx * dx + dy * dy;
+        if (d2 > 1 && d2 < rad2) {
+          var d = Math.sqrt(d2);
+          var f = (1 - d / rad) * 240;
+          this._pushVx[j] += (dx / d) * f;
+          this._pushVy[j] += (dy / d) * f - 45;
+        }
+      }
+    }
+  };
+
+  // --- Contrast & Sprite Atlas ---
+
+  SnowstormInstance.prototype._refreshContrast = function (force) {
+    var mode = this._opts.contrastMode || 'auto';
+    var nextLight = false;
+    if (mode === 'light') {
+      nextLight = true;
+    } else if (mode === 'dark' || mode === 'none') {
+      nextLight = false;
+    } else {
+      nextLight = detectBackgroundIsLight(this._container);
+    }
+
+    if (force || nextLight !== this._isLightBg) {
+      this._isLightBg = nextLight;
+      this._stats.isLightBg = nextLight;
+      this._spriteDirty = true;
+      this._frostDirty = true;
+    }
+  };
+
+  SnowstormInstance.prototype._rebuildSprites = function () {
+    var shape = this._opts.shape || 'mixed';
+    var rawColor = this._opts.color || this._opts.snowColor || '#ffffff';
+    var palette = Array.isArray(rawColor) ? rawColor : [rawColor];
+    var isLight = this._isLightBg;
+    var contrastMode = this._opts.contrastMode || 'auto';
+    var tile = 64;
+
+    this._sprites = [];
+    this._bokehSprites = [];
+
+    // Bokeh sprites (foreground depth-of-field soft discs)
+    for (var bi = 0; bi < 2; bi++) {
+      var bc = createCanvas(tile, tile);
+      var bctx = bc.getContext('2d');
+      var bCol = palette[bi % palette.length];
+      if (shape === 'sakura') {
+        drawSakuraSprite(bctx, tile, bCol, bi, isLight, contrastMode);
+      } else {
+        drawSoftSprite(bctx, tile, bCol, 2 + bi, isLight, contrastMode);
+      }
+      this._bokehSprites.push(bc);
+    }
+
+    if (shape === 'soft') {
+      for (var si = 0; si < 4; si++) {
+        var sc = createCanvas(tile, tile);
+        drawSoftSprite(sc.getContext('2d'), tile, palette[si % palette.length], si % 2, isLight, contrastMode);
+        this._sprites.push(sc);
+      }
+    } else if (shape === 'crystal') {
+      for (var ci = 0; ci < 4; ci++) {
+        var cc = createCanvas(tile, tile);
+        drawCrystalSprite(cc.getContext('2d'), tile, palette[ci % palette.length], ci, isLight, contrastMode);
+        this._sprites.push(cc);
+      }
+    } else if (shape === 'pixel') {
+      for (var pi = 0; pi < 3; pi++) {
+        var pc = createCanvas(tile, tile);
+        drawPixelSprite(pc.getContext('2d'), tile, palette[pi % palette.length], pi, isLight, contrastMode);
+        this._sprites.push(pc);
+      }
+    } else if (shape === 'sakura') {
+      for (var ki = 0; ki < 4; ki++) {
+        var kc = createCanvas(tile, tile);
+        drawSakuraSprite(kc.getContext('2d'), tile, palette[ki % palette.length], ki, isLight, contrastMode);
+        this._sprites.push(kc);
+      }
+    } else if (shape === 'character') {
+      var rawChars = decodeEntity(this._opts.snowCharacter || '&bull;');
+      var chars = rawChars.indexOf(',') !== -1
+        ? rawChars.split(',').map(function (x) { return x.trim(); }).filter(Boolean)
+        : [rawChars];
+      if (!chars.length) chars = ['\u2022'];
+      for (var hi = 0; hi < chars.length; hi++) {
+        var hc = createCanvas(tile, tile);
+        drawCharacterSprite(hc.getContext('2d'), tile, palette[hi % palette.length], chars[hi], isLight, contrastMode);
+        this._sprites.push(hc);
+      }
+    } else {
+      // 'mixed': 3 soft snow puffs + 4 intricate crystals for rich natural depth!
+      for (var m0 = 0; m0 < 3; m0++) {
+        var mc0 = createCanvas(tile, tile);
+        drawSoftSprite(mc0.getContext('2d'), tile, palette[m0 % palette.length], m0 % 2, isLight, contrastMode);
+        this._sprites.push(mc0);
+      }
+      for (var m1 = 0; m1 < 4; m1++) {
+        var mc1 = createCanvas(tile, tile);
+        drawCrystalSprite(mc1.getContext('2d'), tile, palette[m1 % palette.length], m1, isLight, contrastMode);
+        this._sprites.push(mc1);
+      }
+    }
+
+    this._spriteDirty = false;
+  };
+
+  SnowstormInstance.prototype._rebuildFrost = function () {
+    if (this._width > 0 && this._height > 0) {
+      this._frostCanvas = buildFrostLayer(this._width, this._height, this._isLightBg);
+    }
+    this._frostDirty = false;
+  };
+
+  // --- Particle Pool Management (Zero-GC SoA) ---
+
+  SnowstormInstance.prototype._computeDesiredFlakes = function () {
+    var base = Math.max(1, parseInt(this._opts.flakes, 10) || 180);
+    if (this._opts.adaptiveDensity && this._width > 0 && this._height > 0) {
+      var areaRatio = (this._width * this._height) / (1440 * 900);
+      base = Math.round(base * clamp(areaRatio, 0.35, 1.5));
+    }
+    if (IS_MOBILE && this._opts.adaptiveDensity) {
+      base = Math.min(base, 140);
+    }
+    return clamp(base, 1, 3000);
+  };
+
+  SnowstormInstance.prototype._allocatePool = function (cap) {
+    var oldCap = this._capacity;
+    var alloc = function (Arr, prev) {
+      var next = new Arr(cap);
+      if (prev) next.set(prev.subarray(0, Math.min(oldCap, cap)));
+      return next;
+    };
+    this._x = alloc(Float32Array, this._x);
+    this._y = alloc(Float32Array, this._y);
+    this._z = alloc(Float32Array, this._z);
+    this._vx = alloc(Float32Array, this._vx);
+    this._vy = alloc(Float32Array, this._vy);
+    this._size = alloc(Float32Array, this._size);
+    this._phase = alloc(Float32Array, this._phase);
+    this._swayFreq = alloc(Float32Array, this._swayFreq);
+    this._swayAmp = alloc(Float32Array, this._swayAmp);
+    this._rot = alloc(Float32Array, this._rot);
+    this._rotSpeed = alloc(Float32Array, this._rotSpeed);
+    this._tumblePhase = alloc(Float32Array, this._tumblePhase);
+    this._tumbleSpeed = alloc(Float32Array, this._tumbleSpeed);
+    this._alpha = alloc(Float32Array, this._alpha);
+    this._glintPhase = alloc(Float32Array, this._glintPhase);
+    this._glintSpeed = alloc(Float32Array, this._glintSpeed);
+    this._spriteIdx = alloc(Uint8Array, this._spriteIdx);
+    this._isBokeh = alloc(Uint8Array, this._isBokeh);
+    this._melting = alloc(Uint8Array, this._melting);
+    this._meltProg = alloc(Float32Array, this._meltProg);
+    this._pushVx = alloc(Float32Array, this._pushVx);
+    this._pushVy = alloc(Float32Array, this._pushVy);
+    this._capacity = cap;
+  };
+
+  SnowstormInstance.prototype._initFlake = function (i, scatterFullScreen) {
+    var w = this._width || 800;
+    var h = this._height || 600;
+    var depthOn = this._opts.depth !== false;
+    // Skew depth slightly toward far/mid layers so foreground bokeh feels special
+    var z = depthOn ? Math.pow(Math.random(), 1.35) : 0.55;
+    z = clamp(z, 0.08, 1.0);
+
+    var isBokeh = (this._opts.bokeh && depthOn && z > 0.86) ? 1 : 0;
+    var minS = this._opts.minSize || 1.6;
+    var maxS = this._opts.maxSize || 9.0;
+    var size = lerp(minS, maxS, z) * rand(0.85, 1.15);
+    if (isBokeh) {
+      size *= rand(1.45, 2.35);
+    }
+
+    this._x[i] = rand(-20, w + 20);
+    this._y[i] = scatterFullScreen ? rand(-20, h) : rand(-h * 0.25 - size * 2, -size - 4);
+    this._z[i] = z;
+    this._size[i] = size;
+    this._isBokeh[i] = isBokeh;
+
+    // Perspective fall velocity (px/sec)
+    this._vy[i] = lerp(24, 96, z) * rand(0.82, 1.22);
+    this._vx[i] = rand(-10, 10);
+    this._phase[i] = rand(0, TWO_PI);
+    this._swayFreq[i] = rand(0.55, 1.75);
+    this._swayAmp[i] = lerp(8, 34, 1 - z * 0.45) * rand(0.6, 1.35);
+
+    this._rot[i] = rand(0, TWO_PI);
+    this._rotSpeed[i] = rand(-1.35, 1.35);
+    this._tumblePhase[i] = rand(0, TWO_PI);
+    this._tumbleSpeed[i] = rand(0.7, 2.2);
+
+    // Atmospheric opacity: far flakes subtle, mid flakes crisp, foreground bokeh airy
+    this._alpha[i] = isBokeh ? rand(0.28, 0.52) : lerp(0.32, 0.96, z);
+    this._glintPhase[i] = rand(0, TWO_PI);
+    this._glintSpeed[i] = rand(1.8, 5.2);
+
+    var spriteCount = Math.max(1, this._sprites.length);
+    if (this._opts.shape === 'mixed' && spriteCount >= 7) {
+      // Far flakes are soft puffs (0..2); closer flakes reveal detailed crystals (3..6)
+      this._spriteIdx[i] = z < 0.42
+        ? Math.floor(Math.random() * 3)
+        : 3 + Math.floor(Math.random() * (spriteCount - 3));
+    } else {
+      this._spriteIdx[i] = Math.floor(Math.random() * spriteCount);
+    }
+
+    this._melting[i] = 0;
+    this._meltProg[i] = 0;
+    this._pushVx[i] = 0;
+    this._pushVy[i] = 0;
+  };
+
+  SnowstormInstance.prototype._ensureFlakeCount = function (target, scatterAll) {
+    if (target > this._capacity) {
+      this._allocatePool(Math.max(target, Math.ceil(this._capacity * 1.5), 128));
+    }
+    var prev = this._count;
+    this._count = target;
+    if (scatterAll) {
+      for (var i = 0; i < target; i++) {
+        this._initFlake(i, true);
+      }
+    } else if (target > prev) {
+      for (var j = prev; j < target; j++) {
+        this._initFlake(j, true);
+      }
+    } else {
+      // Rescale existing flake sizes smoothly if minSize/maxSize changed
+      var minS = this._opts.minSize || 1.6;
+      var maxS = this._opts.maxSize || 9.0;
+      for (var k = 0; k < target; k++) {
+        var z = this._z[k];
+        var isBokeh = (this._opts.bokeh && this._opts.depth !== false && z > 0.86) ? 1 : 0;
+        this._isBokeh[k] = isBokeh;
+        var s = lerp(minS, maxS, z);
+        if (isBokeh) s *= 1.85;
+        this._size[k] = s;
+      }
+    }
+    this._legacyFlakesProxy.length = target;
+  };
+
+  // --- Burst Particles ---
+
+  SnowstormInstance.prototype._spawnBurst = function (x, y, count, power, vxBias) {
+    var bias = vxBias || 0;
+    for (var i = 0; i < count; i++) {
+      var idx = this._burstHead;
+      this._burstHead = (this._burstHead + 1) % this._burstCap;
+      var angle = rand(-Math.PI, 0) + rand(-0.4, 0.4);
+      var spd = rand(45, 190) * (power || 1);
+      this._bx[idx] = x + rand(-8, 8);
+      this._by[idx] = y + rand(-4, 4);
+      this._bvx[idx] = Math.cos(angle) * spd + bias;
+      this._bvy[idx] = Math.sin(angle) * spd - rand(15, 55);
+      this._bsize[idx] = rand(2.0, 5.2);
+      var life = rand(0.45, 1.25);
+      this._blife[idx] = life;
+      this._bmaxLife[idx] = life;
+    }
+  };
+
+  // --- Bottom Drift Physics (solid settled snow, zero jelly wobble) ---
+
+  function relaxLocalSlope(arr, fromIdx, toIdx, maxSlope) {
+    var lo = Math.max(0, fromIdx);
+    var hi = Math.min(arr.length - 1, toIdx);
+    if (hi - lo < 2) return;
+    // Two symmetric local passes keep slopes calm at impact time without continuous sloshing
+    for (var pass = 0; pass < 2; pass++) {
+      for (var i = lo; i < hi; i++) {
+        var d = arr[i] - arr[i + 1];
+        if (d > maxSlope) {
+          var mv = (d - maxSlope) * 0.4;
+          arr[i] -= mv;
+          arr[i + 1] += mv;
+        }
+      }
+      for (var j = hi; j > lo; j--) {
+        var d2 = arr[j] - arr[j - 1];
+        if (d2 > maxSlope) {
+          var mv2 = (d2 - maxSlope) * 0.4;
+          arr[j] -= mv2;
+          arr[j - 1] += mv2;
+        }
+      }
+    }
+  }
+
+  SnowstormInstance.prototype._addDrift = function (x, flakeSize) {
+    if (!this._driftCols) return;
+    var maxH = this._opts.driftMaxHeight || 44;
+    if (maxH <= 0) return;
+
+    var center = Math.floor(x / this._driftBinSize);
+    var radius = 8; // ~32px wide smooth cosine bell per flake
+    var peakAdd = clamp(flakeSize * 0.11, 0.16, 0.48);
+
+    for (var k = -radius; k <= radius; k++) {
+      var col = center + k;
+      if (col < 0 || col >= this._driftCols) continue;
+      var w = 0.5 * (1 + Math.cos(Math.PI * k / (radius + 1)));
+      var cur = this._driftHeights[col];
+      var headroom = Math.max(0, 1 - cur / maxH);
+      this._driftHeights[col] = Math.min(maxH, cur + peakAdd * w * (0.2 + 0.8 * headroom));
+    }
+    relaxLocalSlope(this._driftHeights, center - radius - 2, center + radius + 2, 0.34);
+  };
+
+  SnowstormInstance.prototype._carveDrift = function (x, y, vx) {
+    var center = Math.floor(x / this._driftBinSize);
+    var radiusBins = 9;
+    var carved = 0;
+    for (var k = -radiusBins; k <= radiusBins; k++) {
+      var col = center + k;
+      if (col < 0 || col >= this._driftCols) continue;
+      var t = 1 - Math.abs(k) / (radiusBins + 1);
+      var remove = t * t * 6.5;
+      var before = this._driftHeights[col];
+      if (before > 0.3) {
+        this._driftHeights[col] = Math.max(0, before - remove);
+        carved += before - this._driftHeights[col];
+      }
+    }
+    if (carved > 1.0) {
+      relaxLocalSlope(this._driftHeights, center - radiusBins - 3, center + radiusBins + 3, 0.45);
+      this._spawnBurst(x, Math.min(y, this._height - 4), Math.min(6, Math.ceil(carved * 0.5)), 0.75, clamp(vx * 0.3, -150, 150));
+    }
+  };
+
+  SnowstormInstance.prototype._stepDrifts = function (dt) {
+    var cols = this._driftCols;
+    var h = this._driftHeights;
+    if (!cols) return;
+
+    // Settled snow stays solid (only calm dt-scaled melt, zero frame-loop sloshing)
+    var meltRate = this._opts.driftMeltRate || 0;
+    var sum = 0;
+    for (var j = 0; j < cols; j++) {
+      if (h[j] > 0) {
+        if (meltRate > 0) {
+          h[j] = Math.max(0, h[j] - (h[j] * 0.01 + 0.005) * meltRate * dt);
+        }
+        sum += h[j];
+      }
+    }
+    this._stats.driftAvgHeight = sum / cols;
+  };
+
+  // --- DOM Element Accumulation Caps (solid snow pillows, zero jelly / pop-in) ---
+
+  SnowstormInstance.prototype._refreshElementCaps = function (reset) {
+    var sel = this._opts.accumulateOn;
+    if (!sel) {
+      this._elementCaps = [];
+      return;
+    }
+
+    var els = [];
+    if (typeof sel === 'string') {
+      try {
+        var scope = this._isWindowTarget ? document : this._container;
+        els = Array.prototype.slice.call(scope.querySelectorAll(sel));
+      } catch (e) {
+        els = [];
+      }
+    } else if (sel.nodeType === 1) {
+      els = [sel];
+    } else if (sel.length) {
+      els = Array.prototype.slice.call(sel);
+    }
+
+    var nextCaps = [];
+    var binSize = 5;
+
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (!el || el === this._canvas) continue;
+      var existing = !reset && this._capMap ? this._capMap.get(el) : null;
+      var rect = el.getBoundingClientRect();
+      var bins = Math.max(6, Math.ceil(rect.width / binSize) + 1);
+      var br = 6;
+      if (window.getComputedStyle) {
+        try {
+          br = clamp(parseFloat(window.getComputedStyle(el).borderTopLeftRadius) || 0, 2, Math.min(24, Math.max(4, rect.width * 0.2)));
+        } catch (e) {}
+      }
+
+      if (existing && existing.bins === bins) {
+        existing.radius = br;
+        nextCaps.push(existing);
+      } else {
+        var cap = {
+          el: el,
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          width: 0,
+          radius: br,
+          visible: false,
+          binSize: binSize,
+          bins: bins,
+          heights: new Float32Array(bins),
+          maxAccum: 0
+        };
+        if (existing && existing.heights.length) {
+          var maxA = 0;
+          for (var b = 0; b < bins; b++) {
+            var src = Math.min(existing.bins - 1, Math.floor((b / bins) * existing.bins));
+            cap.heights[b] = existing.heights[src];
+            if (cap.heights[b] > maxA) maxA = cap.heights[b];
+          }
+          cap.maxAccum = maxA;
+        }
+        if (this._capMap) this._capMap.set(el, cap);
+        nextCaps.push(cap);
+      }
+    }
+
+    this._elementCaps = nextCaps;
+    this._updateCapRects();
+  };
+
+  SnowstormInstance.prototype._updateCapRects = function () {
+    var canvasRect = (!this._isWindowTarget || !this._opts.usePositionFixed) && this._canvas
+      ? this._canvas.getBoundingClientRect()
+      : { left: this._opts.flakeLeftOffset || 0, top: 0 };
+
+    for (var i = 0; i < this._elementCaps.length; i++) {
+      var cap = this._elementCaps[i];
+      var r = cap.el.getBoundingClientRect();
+      if (r.width < 20 || r.height < 12) {
+        cap.visible = false;
+        continue;
+      }
+      cap.left = r.left - canvasRect.left;
+      cap.right = r.right - canvasRect.left;
+      cap.top = r.top - canvasRect.top;
+      cap.bottom = r.bottom - canvasRect.top;
+      cap.width = r.width;
+      cap.visible = cap.right > 0 && cap.left < this._width && cap.top > -24 && cap.top < this._height + 24;
+    }
+  };
+
+  SnowstormInstance.prototype._addElementCap = function (cap, x, flakeSize) {
+    var maxH = this._opts.elementCapMaxHeight || 12;
+    if (maxH <= 0 || cap.width <= 0) return;
+
+    var localX = x - cap.left;
+    var pad = Math.max(4, cap.radius * 0.65);
+    if (localX < pad || localX > cap.width - pad) return;
+
+    var col = Math.floor(localX / cap.binSize);
+    // Gentle per-flake dusting (~0.12-0.28px) over a wide smooth cosine bell -> never creates sudden lumps!
+    var radius = 6;
+    var peakAdd = clamp(flakeSize * 0.055, 0.1, 0.28);
+
+    for (var k = -radius; k <= radius; k++) {
+      var b = col + k;
+      if (b <= 0 || b >= cap.bins - 1) continue;
+      var w = 0.5 * (1 + Math.cos(Math.PI * k / (radius + 1)));
+      var bx = b * cap.binSize;
+      if (bx < pad || bx > cap.width - pad) continue;
+      var edgeDist = Math.min(bx - pad, (cap.width - pad) - bx);
+      var edgeTaper = clamp(edgeDist / 18, 0, 1);
+      edgeTaper = edgeTaper * edgeTaper * (3 - 2 * edgeTaper); // smoothstep edge feather
+      var localCap = maxH * edgeTaper;
+      var cur = cap.heights[b];
+      var room = Math.max(0, 1 - cur / Math.max(0.5, localCap));
+      var nextVal = Math.min(localCap, cur + peakAdd * w * (0.25 + 0.75 * room));
+      cap.heights[b] = nextVal;
+      if (nextVal > cap.maxAccum) cap.maxAccum = nextVal;
+    }
+
+    relaxLocalSlope(cap.heights, Math.max(1, col - radius - 2), Math.min(cap.bins - 2, col + radius + 2), 0.24);
+  };
+
+  SnowstormInstance.prototype._shakeCap = function (cap, vxBias, focusX) {
+    var released = 0;
+    for (var b = 0; b < cap.bins; b++) {
+      var bx = cap.left + b * cap.binSize;
+      if (focusX !== undefined && Math.abs(bx - focusX) > 68) continue;
+      if (cap.heights[b] > 0.25) {
+        if (b % 3 === 0) {
+          this._spawnBurst(bx, cap.top - cap.heights[b] * 0.5, 2, 0.65, vxBias || rand(-40, 40));
+        }
+        released += cap.heights[b];
+      }
+      cap.heights[b] = 0;
+    }
+    if (focusX !== undefined && released > 0) {
+      var fc = Math.floor((focusX - cap.left) / cap.binSize);
+      relaxLocalSlope(cap.heights, fc - 16, fc + 16, 0.35);
+    }
+    var maxA = 0;
+    for (var i = 0; i < cap.bins; i++) {
+      if (cap.heights[i] > maxA) maxA = cap.heights[i];
+    }
+    cap.maxAccum = maxA;
+  };
+
+  SnowstormInstance.prototype._stepElementCaps = function (dt) {
+    // Settled element snow stays solid (only calm dt-scaled melt, zero frame-loop sloshing)
+    var meltRate = this._opts.driftMeltRate || 0;
+    if (meltRate <= 0) return;
+    for (var i = 0; i < this._elementCaps.length; i++) {
+      var cap = this._elementCaps[i];
+      if (cap.maxAccum <= 0.02) continue;
+      var h = cap.heights;
+      var bins = cap.bins;
+      var maxA = 0;
+      for (var k = 0; k < bins; k++) {
+        if (h[k] > 0) {
+          h[k] = Math.max(0, h[k] - (h[k] * 0.008 + 0.003) * meltRate * dt);
+          if (h[k] > maxA) maxA = h[k];
+        }
+      }
+      cap.maxAccum = maxA;
+    }
+  };
+
+  // --- Main Physics & Render Loop ---
+
+  SnowstormInstance.prototype._loop = function (now) {
+    this._rafId = null;
+    if (!this._shouldRun()) return;
+
+    var rawDtMs = now - this._lastTime;
+    this._lastTime = now;
+    if (rawDtMs <= 0) rawDtMs = 16.67;
+
+    // Telemetry: real FPS & frame time
+    this._fpsFrames++;
+    this._fpsAccum += rawDtMs;
+    this._smoothFrameMs = lerp(this._smoothFrameMs, rawDtMs, 0.12);
+    if (this._fpsAccum >= 300) {
+      this._stats.fps = Math.round((this._fpsFrames * 1000) / this._fpsAccum);
+      this._stats.frameTimeMs = this._smoothFrameMs;
+      this._fpsFrames = 0;
+      this._fpsAccum = 0;
+    }
+
+    // Clamped delta-time in seconds (completely refresh-rate independent: 60Hz / 120Hz / 240Hz!)
+    var dt = Math.min(rawDtMs / 1000, 0.05);
+    var rmActive = this._prefersReducedMotion || Boolean(this._opts.simulateReducedMotion);
+    var reducedGentle = rmActive && this._opts.respectReducedMotion === 'gentle';
+    var simDt = reducedGentle ? dt * 0.32 : dt;
+    this._elapsed += simDt;
+
+    // Periodic lightweight background contrast check & DOM cap rect refresh
+    this._bgCheckTimer += dt;
+    if (this._bgCheckTimer > 0.6) {
+      this._bgCheckTimer = 0;
+      this._refreshContrast(false);
+    }
+    if (this._elementCaps.length) {
+      // Keep element snow caps tightly locked to elements every frame (zero scroll/resize lag)
+      if (this._elementCaps.length <= 24) {
+        this._updateCapRects();
+      } else {
+        this._capsSyncTimer += dt;
+        if (this._capsSyncTimer > 0.1) {
+          this._capsSyncTimer = 0;
+          this._updateCapRects();
+        }
+      }
+    }
+
+    if (this._spriteDirty) this._rebuildSprites();
+    if (this._frostDirty && this._opts.frostVignette > 0) this._rebuildFrost();
+
+    var drawStart = performance.now();
+    this._stepPhysics(simDt, reducedGentle);
+    this._render(reducedGentle);
+    var drawMs = performance.now() - drawStart;
+    this._smoothDrawMs = lerp(this._smoothDrawMs, drawMs, 0.15);
+    this._stats.drawTimeMs = this._smoothDrawMs;
+
+    if (this._shouldRun()) {
+      this._rafId = window.requestAnimationFrame(this._tick);
+    }
+  };
+
+  SnowstormInstance.prototype._stepPhysics = function (dt, reducedGentle) {
+    var w = this._width;
+    var h = this._height;
+    var t = this._elapsed;
+    var count = reducedGentle ? Math.max(12, Math.floor(this._count * 0.35)) : this._count;
+    this._stats.activeFlakes = count;
+
+    // Procedural organic multi-octave wind gusts
+    var gustStrength = this._opts.windGusts || 0;
+    var gustWave = gustStrength > 0
+      ? (Math.sin(t * 0.33) * 0.55 + Math.sin(t * 0.79 + 1.4) * 0.3 + Math.sin(t * 1.53 + 2.9) * 0.15) * gustStrength
+      : 0;
+    var desiredWind = (this._opts.wind || 0) + gustWave + this._windMouseBias + this._gyroWind;
+    this._windCurrent = lerp(this._windCurrent, desiredWind, Math.min(1, dt * 2.6));
+
+    // Decay pointer & scroll impulses
+    this._mouseVx *= Math.pow(0.06, dt);
+    this._mouseVy *= Math.pow(0.06, dt);
+    this._scrollImpulse *= Math.pow(0.02, dt);
+
+    var speedMult = this._opts.speed || 1.0;
+    var swayMult = this._opts.sway || 0;
+    var windPxSec = this._windCurrent * 42;
+
+    var mouseMode = this._opts.mouseInteraction || 'vortex';
+    var useLocalMouse = this._mouseActive && (mouseMode === 'vortex' || mouseMode === 'repel');
+    var mRad = this._opts.mouseRadius || 140;
+    var mRad2 = mRad * mRad;
+    var mStr = this._opts.mouseStrength || 1.0;
+    var mx = this._mouseX;
+    var my = this._mouseY;
+    var mvx = this._mouseVx;
+    var mvy = this._mouseVy;
+
+    var driftsOn = Boolean(this._opts.drifts);
+    var meltOn = Boolean(this._opts.useMeltEffect);
+    var caps = this._elementCaps;
+    var hasCaps = caps.length > 0;
+
+    for (var i = 0; i < count; i++) {
+      var x = this._x[i];
+      var y = this._y[i];
+      var z = this._z[i];
+      var prevY = y;
+
+      // Smooth sinusoidal horizontal flutter
+      var flutter = swayMult > 0
+        ? Math.sin(t * this._swayFreq[i] + this._phase[i]) * this._swayAmp[i] * swayMult
+        : 0;
+
+      // Local interactive cursor wake / vortex / repel force field
+      if (useLocalMouse) {
+        var dx = x - mx;
+        var dy = y - my;
+        var d2 = dx * dx + dy * dy;
+        if (d2 > 1 && d2 < mRad2) {
+          var dist = Math.sqrt(d2);
+          var falloff = 1 - dist / mRad;
+          var depthInfluence = 0.45 + z * 0.75;
+          if (mouseMode === 'vortex') {
+            // Transfer cursor momentum + soft tangential swirl + gentle push away
+            var nx = dx / dist;
+            var ny = dy / dist;
+            this._pushVx[i] += (mvx * 0.42 * falloff + nx * 120 * falloff - ny * 55 * falloff) * mStr * depthInfluence * dt * 5;
+            this._pushVy[i] += (mvy * 0.35 * falloff + ny * 100 * falloff + nx * 40 * falloff) * mStr * depthInfluence * dt * 5;
+          } else if (mouseMode === 'repel') {
+            var rForce = falloff * falloff * 520 * mStr * depthInfluence * dt;
+            this._pushVx[i] += (dx / dist) * rForce;
+            this._pushVy[i] += (dy / dist) * rForce;
+          }
+        }
+      }
+
+      // Exponential drag on interaction impulse
+      var drag = Math.pow(0.14, dt);
+      this._pushVx[i] *= drag;
+      this._pushVy[i] *= drag;
+
+      var depthWind = 0.45 + z * 0.75;
+      x += (this._vx[i] + windPxSec * depthWind + flutter + this._pushVx[i]) * dt;
+      y += (this._vy[i] * speedMult + this._scrollImpulse * z * 0.35 + this._pushVy[i]) * dt;
+
+      // Rotation & 3D tumble
+      this._rot[i] += (this._rotSpeed[i] + this._windCurrent * 0.35) * dt;
+      this._tumblePhase[i] += this._tumbleSpeed[i] * dt;
+      this._glintPhase[i] += this._glintSpeed[i] * dt;
+
+      // Occasional organic mid-air melting for tiny flakes (faithful to classic useMeltEffect)
+      if (meltOn && !this._melting[i] && z < 0.38 && y > h * 0.55 && Math.random() < 0.06 * dt) {
+        this._melting[i] = 1;
+        this._meltProg[i] = 0;
+      }
+      if (this._melting[i]) {
+        this._meltProg[i] += dt * 1.4;
+        if (this._meltProg[i] >= 1) {
+          this._initFlake(i, false);
+          continue;
+        }
+      }
+
+      // Seamless horizontal wraparound
+      var margin = this._size[i] * 2 + 12;
+      if (x > w + margin) x = -margin;
+      else if (x < -margin) x = w + margin;
+
+      // Check landing on DOM element top edges
+      var caughtByElement = false;
+      if (hasCaps && z > 0.22 && z < 0.85 && y > prevY) {
+        for (var ci = 0; ci < caps.length; ci++) {
+          var cap = caps[ci];
+          if (!cap.visible) continue;
+          if (x > cap.left + 4 && x < cap.right - 4 && prevY <= cap.top + 3 && y >= cap.top - 2) {
+            if (Math.random() < 0.58) {
+              this._addElementCap(cap, x, this._size[i]);
+              this._initFlake(i, false);
+              caughtByElement = true;
+              break;
             }
           }
         }
       }
-    };
+      if (caughtByElement) continue;
 
-    this.animate = function() {
-      // main animation loop
-      // move, check status, die etc.
-      s.move();
-    };
-
-    this.setVelocities = function() {
-      s.vX = vRndX+rnd(storm.vMaxX*0.12,0.1);
-      s.vY = vRndY+rnd(storm.vMaxY*0.12,0.1);
-    };
-
-    this.setOpacity = function(o,opacity) {
-      if (!opacitySupported) {
-        return false;
+      // Check landing on bottom snowdrift / floor
+      var floorY = h;
+      if (driftsOn && this._driftCols > 0 && !this._isBokeh[i]) {
+        var col = clamp(Math.floor(x / this._driftBinSize), 0, this._driftCols - 1);
+        floorY = h - this._driftHeights[col] * 0.88;
       }
-      o.style.opacity = opacity;
-    };
 
-    this.melt = function() {
-      if (!storm.useMeltEffect || !s.melting) {
-        s.recycle();
-      } else {
-        if (s.meltFrame < s.meltFrameCount) {
-          s.setOpacity(s.o,s.meltFrames[s.meltFrame]);
-          s.o.style.fontSize = s.fontSize-(s.fontSize*(s.meltFrame/s.meltFrameCount))+'px';
-          s.o.style.lineHeight = storm.flakeHeight+2+(storm.flakeHeight*0.75*(s.meltFrame/s.meltFrameCount))+'px';
-          s.meltFrame++;
-        } else {
-          s.recycle();
+      if (y >= floorY + (this._isBokeh[i] ? this._size[i] * 2 : 2)) {
+        if (driftsOn && !this._isBokeh[i]) {
+          this._addDrift(x, this._size[i]);
+        }
+        this._initFlake(i, false);
+        continue;
+      }
+
+      this._x[i] = x;
+      this._y[i] = y;
+    }
+
+    // Step burst particles (gravity + air resistance)
+    for (var b = 0; b < this._burstCap; b++) {
+      if (this._blife[b] <= 0) continue;
+      this._blife[b] -= dt;
+      this._bvy[b] += 360 * dt;
+      this._bvx[b] *= Math.pow(0.35, dt);
+      this._bx[b] += (this._bvx[b] + windPxSec * 0.4) * dt;
+      this._by[b] += this._bvy[b] * dt;
+    }
+
+    if (driftsOn) this._stepDrifts(dt);
+    if (hasCaps) this._stepElementCaps(dt);
+  };
+
+  SnowstormInstance.prototype._render = function (reducedGentle) {
+    var ctx = this._ctx;
+    var w = this._width;
+    var h = this._height;
+    if (!ctx || w <= 0 || h <= 0) return;
+
+    ctx.setTransform(this._dpr, 0, 0, this._dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    var globalOp = clamp(this._opts.opacity == null ? 1 : this._opts.opacity, 0, 1);
+    if (globalOp <= 0) return;
+
+    var isPixel = this._opts.shape === 'pixel';
+    ctx.imageSmoothingEnabled = !isPixel;
+
+    // 1. Optional Frost Vignette (pre-baked offscreen layer, 1 drawImage call!)
+    var frost = clamp(this._opts.frostVignette || 0, 0, 1);
+    if (frost > 0.01 && this._frostCanvas) {
+      ctx.globalAlpha = frost * globalOp;
+      ctx.drawImage(this._frostCanvas, 0, 0, w, h);
+    }
+
+    // 2. DOM Element Snow Caps (drawn right onto matched elements' top borders)
+    if (this._elementCaps.length) {
+      this._renderElementCaps(ctx, globalOp);
+    }
+
+    // 3. Bottom Snowdrifts
+    if (this._opts.drifts && this._driftCols > 2) {
+      this._renderDrifts(ctx, w, h, globalOp);
+    }
+
+    // 4. Snowflakes
+    var count = reducedGentle ? Math.max(12, Math.floor(this._count * 0.35)) : this._count;
+    var sprites = this._sprites;
+    var bokehSprites = this._bokehSprites;
+    var spriteLen = sprites.length;
+    var bokehLen = bokehSprites.length;
+    var glintLevel = clamp(this._opts.glint || 0, 0, 1);
+    var rotateShapes = this._opts.shape === 'crystal' || this._opts.shape === 'sakura' || this._opts.shape === 'character' || this._opts.shape === 'mixed';
+
+    for (var i = 0; i < count; i++) {
+      var x = this._x[i];
+      var y = this._y[i];
+      var size = this._size[i];
+      if (y < -size * 3 || y > h + size * 3) continue;
+
+      var alpha = this._alpha[i] * globalOp;
+      if (this._melting[i]) {
+        var mp = 1 - this._meltProg[i];
+        alpha *= mp;
+        size *= 0.35 + 0.65 * mp;
+      }
+
+      // Smooth crystalline specular glint
+      var glintBoost = 0;
+      if (glintLevel > 0 && !this._isBokeh[i]) {
+        var wave = Math.sin(this._glintPhase[i]);
+        if (wave > 0.86) {
+          glintBoost = ((wave - 0.86) / 0.14) * glintLevel;
+          alpha = Math.min(1, alpha + glintBoost * 0.55);
         }
       }
-    };
 
-    this.recycle = function() {
-      s.o.style.display = 'none';
-      s.o.style.position = (fixedForEverything?'fixed':'absolute');
-      s.o.style.bottom = 'auto';
-      s.setVelocities();
-      s.vCheck();
-      s.meltFrame = 0;
-      s.melting = false;
-      s.setOpacity(s.o,1);
-      s.o.style.padding = '0px';
-      s.o.style.margin = '0px';
-      s.o.style.fontSize = s.fontSize+'px';
-      s.o.style.lineHeight = (storm.flakeHeight+2)+'px';
-      s.o.style.textAlign = 'center';
-      s.o.style.verticalAlign = 'baseline';
-      s.x = parseInt(rnd(screenX-storm.flakeWidth-20),10);
-      s.y = parseInt(rnd(screenY)*-1,10)-storm.flakeHeight;
-      s.refresh();
-      s.o.style.display = 'block';
-      s.active = 1;
-    };
-
-    this.recycle(); // set up x/y coords etc.
-    this.refresh();
-
-  };
-
-  this.snow = function() {
-    var active = 0, flake = null, i, j;
-    for (i=0, j=storm.flakes.length; i<j; i++) {
-      if (storm.flakes[i].active === 1) {
-        storm.flakes[i].move();
-        active++;
-      }
-      if (storm.flakes[i].melting) {
-        storm.flakes[i].melt();
-      }
-    }
-    if (active<storm.flakesMaxActive) {
-      flake = storm.flakes[parseInt(rnd(storm.flakes.length),10)];
-      if (flake.active === 0) {
-        flake.melting = true;
-      }
-    }
-    if (storm.timer) {
-      features.getAnimationFrame(storm.snow);
-    }
-  };
-
-  this.mouseMove = function(e) {
-    if (!storm.followMouse) {
-      return true;
-    }
-    var x = parseInt(e.clientX,10);
-    if (x<screenX2) {
-      windOffset = -windMultiplier+(x/screenX2*windMultiplier);
-    } else {
-      x -= screenX2;
-      windOffset = (x/screenX2)*windMultiplier;
-    }
-  };
-
-  this.createSnow = function(limit,allowInactive) {
-    var i;
-    for (i=0; i<limit; i++) {
-      storm.flakes[storm.flakes.length] = new storm.SnowFlake(parseInt(rnd(flakeTypes),10));
-      if (allowInactive || i>storm.flakesMaxActive) {
-        storm.flakes[storm.flakes.length-1].active = -1;
-      }
-    }
-    storm.targetElement.appendChild(docFrag);
-  };
-
-  this.timerInit = function() {
-    storm.timer = true;
-    storm.snow();
-  };
-
-  this.init = function() {
-    var i;
-    for (i=0; i<storm.meltFrameCount; i++) {
-      storm.meltFrames.push(1-(i/storm.meltFrameCount));
-    }
-    storm.randomizeWind();
-    storm.createSnow(storm.flakesMax); // create initial batch
-    storm.events.add(window,'resize',storm.resizeHandler);
-    storm.events.add(window,'scroll',storm.scrollHandler);
-    if (storm.freezeOnBlur) {
-      if (isIE) {
-        storm.events.add(document,'focusout',storm.freeze);
-        storm.events.add(document,'focusin',storm.resume);
+      var drawSize = size * 2.2;
+      var sprite;
+      var isBokeh = this._isBokeh[i];
+      if (isBokeh && bokehLen > 0) {
+        sprite = bokehSprites[this._spriteIdx[i] % bokehLen];
       } else {
-        storm.events.add(window,'blur',storm.freeze);
-        storm.events.add(window,'focus',storm.resume);
+        sprite = sprites[this._spriteIdx[i] % spriteLen];
+      }
+      if (!sprite) continue;
+
+      ctx.globalAlpha = clamp(alpha, 0, 1);
+
+      var needsTransform = rotateShapes && !isBokeh && (this._opts.shape !== 'mixed' || this._spriteIdx[i] >= 3);
+      if (needsTransform) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(this._rot[i]);
+        // Subtle 3D tumbling foreshortening
+        var tumble = 0.55 + 0.45 * Math.abs(Math.cos(this._tumblePhase[i]));
+        ctx.scale(tumble, 1);
+        ctx.drawImage(sprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+        ctx.restore();
+      } else {
+        ctx.drawImage(sprite, x - drawSize * 0.5, y - drawSize * 0.5, drawSize, drawSize);
+      }
+
+      // Crisp micro-star specular flash when a crystal catches light
+      if (glintBoost > 0.25 && size > 3.2) {
+        var flareR = size * (1.1 + glintBoost * 0.9);
+        ctx.globalAlpha = glintBoost * 0.72 * globalOp;
+        ctx.strokeStyle = this._isLightBg ? '#7bc0f8' : '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x - flareR, y);
+        ctx.lineTo(x + flareR, y);
+        ctx.moveTo(x, y - flareR);
+        ctx.lineTo(x, y + flareR);
+        ctx.stroke();
       }
     }
-    storm.resizeHandler();
-    storm.scrollHandler();
-    if (storm.followMouse) {
-      storm.events.add(isIE?document:window,'mousemove',storm.mouseMove);
+
+    // 5. Burst / Snowplow / Shaken Snow Particles
+    var burstSprite = sprites[0];
+    if (burstSprite) {
+      for (var b = 0; b < this._burstCap; b++) {
+        if (this._blife[b] <= 0) continue;
+        var ratio = clamp(this._blife[b] / this._bmaxLife[b], 0, 1);
+        var bs = this._bsize[b] * 2.2 * (0.4 + 0.6 * ratio);
+        ctx.globalAlpha = ratio * 0.9 * globalOp;
+        ctx.drawImage(burstSprite, this._bx[b] - bs * 0.5, this._by[b] - bs * 0.5, bs, bs);
+      }
     }
-    storm.animationInterval = Math.max(20,storm.animationInterval);
-    storm.timerInit();
+
+    ctx.globalAlpha = 1;
   };
 
-  this.start = function(bFromOnLoad) {
-    if (!didInit) {
-      didInit = true;
-    } else if (bFromOnLoad) {
-      // already loaded and running
-      return true;
+  SnowstormInstance.prototype._renderDrifts = function (ctx, w, h, globalOp) {
+    var cols = this._driftCols;
+    var heights = this._driftHeights;
+    var bin = this._driftBinSize;
+
+    // Skip draw entirely if flat zero; smooth alpha ramp prevents abrupt pop-in
+    var peak = 0;
+    for (var p = 0; p < cols; p++) {
+      if (heights[p] > peak) peak = heights[p];
     }
-    if (typeof storm.targetElement === 'string') {
-      var targetID = storm.targetElement;
-      storm.targetElement = document.getElementById(targetID);
-      if (!storm.targetElement) {
-        throw new Error('Snowstorm: Unable to get targetElement "'+targetID+'"');
+    if (peak < 0.12) return;
+
+    ctx.save();
+    ctx.globalAlpha = globalOp * clamp(peak / 1.4, 0, 1);
+
+    // Build smooth quadratic Bezier ridge through sampled heightmap points
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    var prevX = 0;
+    var prevY = h - heights[0];
+    ctx.lineTo(prevX, prevY);
+
+    var step = 2;
+    for (var i = step; i < cols; i += step) {
+      var cx = Math.min(w, i * bin);
+      var cy = h - heights[i];
+      var midX = (prevX + cx) * 0.5;
+      var midY = (prevY + cy) * 0.5;
+      ctx.quadraticCurveTo(prevX, prevY, midX, midY);
+      prevX = cx;
+      prevY = cy;
+    }
+    ctx.lineTo(w, h - heights[cols - 1]);
+    ctx.lineTo(w, h);
+    ctx.closePath();
+
+    var grad = ctx.createLinearGradient(0, h - peak - 6, 0, h);
+    if (this._isLightBg && this._opts.contrastMode !== 'none') {
+      grad.addColorStop(0, 'rgba(232, 245, 255, 0.95)');
+      grad.addColorStop(0.5, 'rgba(202, 227, 248, 0.92)');
+      grad.addColorStop(1, 'rgba(176, 210, 238, 0.95)');
+    } else {
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+      grad.addColorStop(0.55, 'rgba(228, 241, 255, 0.92)');
+      grad.addColorStop(1, 'rgba(196, 220, 246, 0.90)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Crisp illuminated snow rim along top edge
+    ctx.beginPath();
+    prevX = 0;
+    prevY = h - heights[0];
+    ctx.moveTo(prevX, prevY);
+    for (var j = step; j < cols; j += step) {
+      var rx = Math.min(w, j * bin);
+      var ry = h - heights[j];
+      ctx.quadraticCurveTo(prevX, prevY, (prevX + rx) * 0.5, (prevY + ry) * 0.5);
+      prevX = rx;
+      prevY = ry;
+    }
+    ctx.lineTo(w, h - heights[cols - 1]);
+    ctx.strokeStyle = this._isLightBg ? 'rgba(120, 174, 226, 0.55)' : 'rgba(255, 255, 255, 0.88)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.restore();
+  };
+
+  SnowstormInstance.prototype._renderElementCaps = function (ctx, globalOp) {
+    var isLight = this._isLightBg && this._opts.contrastMode !== 'none';
+
+    for (var i = 0; i < this._elementCaps.length; i++) {
+      var cap = this._elementCaps[i];
+      if (!cap.visible || cap.maxAccum < 0.12) continue;
+
+      var h = cap.heights;
+      var bins = cap.bins;
+      var baseY = cap.top + 1;
+      var bin = cap.binSize;
+      var pad = Math.max(3, cap.radius * 0.55);
+
+      // Draw ONLY contiguous snowy segments so empty parts stay clean with zero ghost bar or pop-in
+      var b = 0;
+      while (b < bins) {
+        while (b < bins && h[b] < 0.06) b++;
+        if (b >= bins) break;
+        var startB = Math.max(0, b - 1);
+        var segPeak = 0;
+        while (b < bins && h[b] >= 0.06) {
+          if (h[b] > segPeak) segPeak = h[b];
+          b++;
+        }
+        var endB = Math.min(bins - 1, b);
+        if (endB - startB < 2 || segPeak < 0.1) continue;
+
+        var startX = Math.max(cap.left + pad, cap.left + startB * bin);
+        var endX = Math.min(cap.right - pad, cap.left + endB * bin);
+        if (endX - startX < 6) continue;
+
+        var fade = clamp(segPeak / 1.5, 0, 1);
+
+        ctx.save();
+        ctx.globalAlpha = globalOp * fade;
+
+        ctx.beginPath();
+        ctx.moveTo(startX, baseY);
+        var px = startX;
+        var py = baseY - h[startB];
+        for (var k = startB + 1; k <= endB; k++) {
+          var cx = clamp(cap.left + k * bin, startX, endX);
+          var cy = baseY - h[k];
+          ctx.quadraticCurveTo(px, py, (px + cx) * 0.5, (py + cy) * 0.5);
+          px = cx;
+          py = cy;
+        }
+        ctx.lineTo(endX, baseY);
+        // Tight bottom edge bonded directly to element border (proportional tiny 0..1.2px lip)
+        var lip = Math.min(1.2, segPeak * 0.14);
+        ctx.quadraticCurveTo((startX + endX) * 0.5, baseY + lip, startX, baseY);
+        ctx.closePath();
+
+        var g = ctx.createLinearGradient(0, baseY - segPeak - 1, 0, baseY + 2);
+        if (isLight) {
+          g.addColorStop(0, 'rgba(244, 250, 255, 0.96)');
+          g.addColorStop(0.7, 'rgba(206, 230, 250, 0.93)');
+          g.addColorStop(1, 'rgba(164, 202, 236, 0.88)');
+        } else {
+          g.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+          g.addColorStop(0.72, 'rgba(232, 244, 255, 0.92)');
+          g.addColorStop(1, 'rgba(198, 224, 248, 0.84)');
+        }
+        ctx.fillStyle = g;
+        ctx.fill();
+
+        if (segPeak > 0.8) {
+          ctx.strokeStyle = isLight ? 'rgba(116, 168, 220, 0.42)' : 'rgba(255, 255, 255, 0.72)';
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+        }
+
+        ctx.restore();
       }
-    }
-    if (!storm.targetElement) {
-      storm.targetElement = (document.body || document.documentElement);
-    }
-    if (storm.targetElement !== document.documentElement && storm.targetElement !== document.body) {
-      // re-map handler to get element instead of screen dimensions
-      storm.resizeHandler = storm.resizeHandlerAlt;
-      //and force-enable pixel positioning
-      storm.usePixelPosition = true;
-    }
-    storm.resizeHandler(); // get bounding box elements
-    storm.usePositionFixed = (storm.usePositionFixed && !noFixed && !storm.flakeBottom); // whether or not position:fixed is to be used
-    if (window.getComputedStyle) {
-      // attempt to determine if body or user-specified snow parent element is relatlively-positioned.
-      try {
-        targetElementIsRelative = (window.getComputedStyle(storm.targetElement, null).getPropertyValue('position') === 'relative');
-      } catch(e) {
-        // oh well
-        targetElementIsRelative = false;
-      }
-    }
-    fixedForEverything = storm.usePositionFixed;
-    if (screenX && screenY && !storm.disabled) {
-      storm.init();
-      storm.active = true;
     }
   };
 
-  function doDelayedStart() {
-    window.setTimeout(function() {
-      storm.start(true);
-    }, 20);
-    // event cleanup
-    storm.events.remove(isIE?document:window,'mousemove',doDelayedStart);
-  }
+  // --- Static Factory & Drop-in Singleton ---
 
-  function doStart() {
-    if (!storm.excludeMobile || !isMobile) {
-      doDelayedStart();
+  var Snowstorm = {
+    version: VERSION,
+    PRESETS: PRESETS,
+    DEFAULTS: DEFAULTS,
+    create: function (options) {
+      var inst = new SnowstormInstance(options);
+      if (inst._opts.autoStart !== false) {
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', function onReady() {
+            document.removeEventListener('DOMContentLoaded', onReady);
+            if (!inst._destroyed && inst._opts.autoStart !== false) {
+              inst.start(true);
+            }
+          });
+        } else {
+          window.setTimeout(function () {
+            if (!inst._destroyed && inst._opts.autoStart !== false) {
+              inst.start(true);
+            }
+          }, 0);
+        }
+      }
+      return inst;
     }
-    // event cleanup
-    storm.events.remove(window, 'load', doStart);
-  }
+  };
 
-  // hooks for starting the snow
-  if (storm.autoStart) {
-    storm.events.add(window, 'load', doStart, false);
-  }
+  // Parse declarative <script src="snowstorm.js" data-*> options if present
+  var currentScript = document.currentScript || (function () {
+    var scripts = document.getElementsByTagName('script');
+    return scripts[scripts.length - 1];
+  }());
+  var scriptOptions = parseDataAttributes(currentScript);
 
-  return this;
+  // Create default singleton instance (does NOT pollute window!)
+  var defaultInstance = new SnowstormInstance(scriptOptions);
+
+  // Auto-start after DOM is ready (and after any inline legacy snowStorm.* overrides run!)
+  function scheduleAutoStart() {
+    if (!defaultInstance._opts.autoStart || defaultInstance._destroyed) return;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function onReady() {
+        document.removeEventListener('DOMContentLoaded', onReady);
+        if (defaultInstance._opts.autoStart && !defaultInstance._started && !defaultInstance._destroyed) {
+          defaultInstance.start(true);
+        }
+      });
+    } else {
+      window.setTimeout(function () {
+        if (defaultInstance._opts.autoStart && !defaultInstance._started && !defaultInstance._destroyed) {
+          defaultInstance.start(true);
+        }
+      }, 20);
+    }
+  }
+  scheduleAutoStart();
+
+  window.Snowstorm = Snowstorm;
+  window.snowStorm = defaultInstance;
 
 }(window, document));

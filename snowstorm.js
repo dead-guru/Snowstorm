@@ -680,56 +680,239 @@
     ctx.restore();
   }
 
-  function drawFrostBranch(ctx, x, y, angle, len, depth) {
-    if (depth <= 0 || len < 4) return;
-    var ex = x + Math.cos(angle) * len;
-    var ey = y + Math.sin(angle) * len;
-    ctx.lineWidth = Math.max(0.6, depth * 0.52);
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(ex, ey);
-    ctx.stroke();
-
-    var mx = x + (ex - x) * 0.55;
-    var my = y + (ey - y) * 0.55;
-    drawFrostBranch(ctx, mx, my, angle - 0.52, len * 0.52, depth - 1);
-    drawFrostBranch(ctx, mx, my, angle + 0.52, len * 0.52, depth - 1);
-    drawFrostBranch(ctx, ex, ey, angle + (depth % 2 === 0 ? 0.12 : -0.12), len * 0.66, depth - 1);
+  function makeSeededRng(seed) {
+    var s = (seed >>> 0) || 1337;
+    return function () {
+      s = (s + 0x6d2b79f5) >>> 0;
+      var t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
   }
 
-  function buildFrostLayer(width, height, isLightBg) {
+  function drawIcePlume(ctx, rng, startX, startY, startAngle, length, curve, baseWidth, iceRGB, glowRGB) {
+    var steps = Math.max(8, Math.floor(length / 4.2));
+    var stepLen = length / steps;
+    var x = startX;
+    var y = startY;
+    var angle = startAngle;
+
+    // Soft frost halo underneath the plume spine for translucent frozen-glass depth
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (var pass = 0; pass < 2; pass++) {
+      x = startX;
+      y = startY;
+      angle = startAngle;
+      var isHalo = pass === 0;
+      for (var i = 0; i < steps; i++) {
+        var t = i / steps;
+        var fade = Math.pow(1 - t, 0.72);
+        var nx = x + Math.cos(angle) * stepLen;
+        var ny = y + Math.sin(angle) * stepLen;
+
+        ctx.strokeStyle = 'rgba(' + (isHalo ? glowRGB : iceRGB) + ',' + (isHalo ? 0.065 * fade : (0.14 + 0.34 * fade)).toFixed(3) + ')';
+        ctx.lineWidth = isHalo ? Math.max(2.5, baseWidth * (4.6 - 2.6 * t)) : Math.max(0.32, baseWidth * (1.15 - 0.85 * t));
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(nx, ny);
+        ctx.stroke();
+
+        // Asymmetric feathery crystalline barbs sprouting off the curved stem
+        if (!isHalo && i > 1 && i < steps - 1) {
+          var envelope = Math.sin(t * Math.PI) * Math.pow(1 - t, 0.35);
+          for (var side = -1; side <= 1; side += 2) {
+            if (rng() > 0.78) continue;
+            var barbAngle = angle + side * (0.58 + rng() * 0.42);
+            var barbLen = length * (0.11 + rng() * 0.16) * envelope;
+            if (barbLen < 3) continue;
+            var bCurve = side * (0.04 + rng() * 0.08);
+            var bx = x;
+            var by = y;
+            var ba = barbAngle;
+            var bSegs = 4;
+            var bStep = barbLen / bSegs;
+            ctx.strokeStyle = 'rgba(' + iceRGB + ',' + (0.09 + 0.25 * fade * (0.65 + rng() * 0.35)).toFixed(3) + ')';
+            ctx.lineWidth = Math.max(0.28, baseWidth * 0.55 * (1 - t * 0.6));
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            for (var bs = 0; bs < bSegs; bs++) {
+              bx += Math.cos(ba) * bStep;
+              by += Math.sin(ba) * bStep;
+              ba += bCurve;
+              ctx.lineTo(bx, by);
+              // Tiny secondary frost rime needles on longer barbs
+              if (bs === 1 && barbLen > 12 && rng() < 0.6) {
+                var subA = ba + side * (0.55 + rng() * 0.35);
+                var subL = barbLen * (0.28 + rng() * 0.22);
+                ctx.moveTo(bx, by);
+                ctx.lineTo(bx + Math.cos(subA) * subL, by + Math.sin(subA) * subL);
+                ctx.moveTo(bx, by);
+              }
+            }
+            ctx.stroke();
+          }
+        }
+
+        x = nx;
+        y = ny;
+        angle += curve + (rng() - 0.5) * 0.045;
+      }
+    }
+    ctx.restore();
+  }
+
+  function buildFrostLayer(width, height, isLightBg, seed) {
     var c = createCanvas(Math.max(1, width), Math.max(1, height));
     var ctx = c.getContext('2d');
-    var cornerR = Math.min(width, height) * 0.42;
+    var rng = makeSeededRng(seed || 2026);
+    var minDim = Math.min(width, height);
+    var mistRGB = isLightBg ? '156, 204, 242' : '198, 228, 255';
+    var iceRGB = isLightBg ? '106, 166, 222' : '232, 246, 255';
+    var glintRGB = isLightBg ? '255, 255, 255' : '255, 255, 255';
+
+    // 1. Mottled, irregular frosted-glass condensation veil (unique density per corner + wavy edge rime)
+    var cornerReach = [
+      minDim * (0.28 + rng() * 0.14),
+      minDim * (0.24 + rng() * 0.16),
+      minDim * (0.25 + rng() * 0.15),
+      minDim * (0.30 + rng() * 0.14)
+    ];
     var corners = [
-      { x: 0, y: 0, baseA: Math.PI * 0.25 },
-      { x: width, y: 0, baseA: Math.PI * 0.75 },
-      { x: 0, y: height, baseA: -Math.PI * 0.25 },
-      { x: width, y: height, baseA: -Math.PI * 0.75 }
+      { x: 0, y: 0, aMin: 0.06, aMax: Math.PI * 0.44 },
+      { x: width, y: 0, aMin: Math.PI * 0.56, aMax: Math.PI * 0.94 },
+      { x: 0, y: height, aMin: -Math.PI * 0.44, aMax: -0.06 },
+      { x: width, y: height, aMin: -Math.PI * 0.94, aMax: -Math.PI * 0.56 }
     ];
 
-    var mistRGB = isLightBg ? '148, 198, 240' : '205, 232, 255';
-    var crystalRGB = isLightBg ? '100, 162, 218' : '225, 244, 255';
-
-    for (var i = 0; i < corners.length; i++) {
-      var cn = corners[i];
-      var g = ctx.createRadialGradient(cn.x, cn.y, 0, cn.x, cn.y, cornerR);
-      g.addColorStop(0, 'rgba(' + mistRGB + ', 0.42)');
-      g.addColorStop(0.42, 'rgba(' + mistRGB + ', 0.16)');
-      g.addColorStop(1, 'rgba(' + mistRGB + ', 0)');
-      ctx.fillStyle = g;
+    // Base asymmetric corner ice clouds (layered organic ellipses instead of flat uniform gradients)
+    for (var ci = 0; ci < 4; ci++) {
+      var cn = corners[ci];
+      var reach = cornerReach[ci];
+      var bgGrad = ctx.createRadialGradient(cn.x, cn.y, 0, cn.x, cn.y, reach * 1.15);
+      bgGrad.addColorStop(0, 'rgba(' + mistRGB + ', 0.34)');
+      bgGrad.addColorStop(0.38, 'rgba(' + mistRGB + ', 0.13)');
+      bgGrad.addColorStop(0.75, 'rgba(' + mistRGB + ', 0.035)');
+      bgGrad.addColorStop(1, 'rgba(' + mistRGB + ', 0)');
+      ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // Delicate crystalline fern fronds in each corner
-      ctx.save();
-      ctx.strokeStyle = 'rgba(' + crystalRGB + ', 0.32)';
-      ctx.lineCap = 'round';
-      var reach = Math.min(95, cornerR * 0.34);
-      drawFrostBranch(ctx, cn.x, cn.y, cn.baseA, reach, 4);
-      drawFrostBranch(ctx, cn.x, cn.y, cn.baseA - 0.44, reach * 0.76, 3);
-      drawFrostBranch(ctx, cn.x, cn.y, cn.baseA + 0.44, reach * 0.76, 3);
-      ctx.restore();
+      // Irregular cloudy frost patches clustering organically inside each corner
+      var patchCount = 26 + Math.floor(rng() * 14);
+      for (var p = 0; p < patchCount; p++) {
+        var pa = cn.aMin + rng() * (cn.aMax - cn.aMin);
+        var dist = Math.pow(rng(), 1.55) * reach * 0.95;
+        var px = cn.x + Math.cos(pa) * dist;
+        var py = cn.y + Math.sin(pa) * dist;
+        var pr = 16 + rng() * (reach * 0.24);
+        var pAlpha = (1 - dist / reach) * (0.04 + rng() * 0.07);
+        var pg = ctx.createRadialGradient(px, py, 0, px, py, pr);
+        pg.addColorStop(0, 'rgba(' + mistRGB + ',' + pAlpha.toFixed(3) + ')');
+        pg.addColorStop(0.6, 'rgba(' + mistRGB + ',' + (pAlpha * 0.35).toFixed(3) + ')');
+        pg.addColorStop(1, 'rgba(' + mistRGB + ', 0)');
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, TWO_PI);
+        ctx.fill();
+      }
     }
+
+    // Irregular thin frost creeps along all 4 glass edges (not just corners!)
+    var edgeClusters = 22;
+    for (var ec = 0; ec < edgeClusters; ec++) {
+      var edge = Math.floor(rng() * 4);
+      var ex, ey, er;
+      if (edge === 0) { ex = rng() * width; ey = rng() * 18; }
+      else if (edge === 1) { ex = rng() * width; ey = height - rng() * 18; }
+      else if (edge === 2) { ex = rng() * 18; ey = rng() * height; }
+      else { ex = width - rng() * 18; ey = rng() * height; }
+      er = 28 + rng() * 64;
+      var eg = ctx.createRadialGradient(ex, ey, 0, ex, ey, er);
+      eg.addColorStop(0, 'rgba(' + mistRGB + ',' + (0.07 + rng() * 0.08).toFixed(3) + ')');
+      eg.addColorStop(0.55, 'rgba(' + mistRGB + ', 0.025)');
+      eg.addColorStop(1, 'rgba(' + mistRGB + ', 0)');
+      ctx.fillStyle = eg;
+      ctx.beginPath();
+      ctx.arc(ex, ey, er, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    // 2. Unique sweeping dendritic ice-fern plumes in each corner + small edge frost fans
+    for (var fi = 0; fi < 4; fi++) {
+      var fc = corners[fi];
+      var fReach = cornerReach[fi];
+      var plumeCount = 5 + Math.floor(rng() * 4);
+      for (var pl = 0; pl < plumeCount; pl++) {
+        // Offset origins slightly along the corner edges so frost grows naturally from the glass frame
+        var alongEdge = (rng() - 0.5) * fReach * 0.55;
+        var ox = fc.x === 0 ? Math.max(0, alongEdge) : Math.min(width, width - Math.max(0, alongEdge));
+        var oy = fc.y === 0 ? Math.max(0, -alongEdge) : Math.min(height, height - Math.max(0, -alongEdge));
+        if (rng() < 0.45) { ox = fc.x; oy = fc.y; }
+
+        var span = fc.aMax - fc.aMin;
+        var baseAngle = fc.aMin + (pl + 0.15 + rng() * 0.7) / plumeCount * span;
+        var pLen = Math.min(180, fReach * (0.34 + rng() * 0.48));
+        var pCurve = (rng() - 0.5) * 0.09;
+        var pWidth = 0.85 + rng() * 0.65;
+        drawIcePlume(ctx, rng, ox, oy, baseAngle, pLen, pCurve, pWidth, iceRGB, mistRGB);
+      }
+    }
+
+    // Occasional small delicate frost tufts along side edges
+    var sideTufts = 8;
+    for (var st = 0; st < sideTufts; st++) {
+      var sideEdge = st % 4;
+      var sx, sy, sAngle;
+      var posFrac = 0.2 + rng() * 0.6;
+      if (sideEdge === 0) { sx = width * posFrac; sy = 0; sAngle = Math.PI * 0.5 + (rng() - 0.5) * 0.9; }
+      else if (sideEdge === 1) { sx = width * posFrac; sy = height; sAngle = -Math.PI * 0.5 + (rng() - 0.5) * 0.9; }
+      else if (sideEdge === 2) { sx = 0; sy = height * posFrac; sAngle = (rng() - 0.5) * 0.9; }
+      else { sx = width; sy = height * posFrac; sAngle = Math.PI + (rng() - 0.5) * 0.9; }
+      drawIcePlume(ctx, rng, sx, sy, sAngle, 26 + rng() * 44, (rng() - 0.5) * 0.1, 0.7, iceRGB, mistRGB);
+    }
+
+    // 3. Crystalline frost-grain stipple & tiny ice micro-glints near the glass perimeter
+    var grainCount = Math.min(750, Math.floor((width + height) * 0.34));
+    for (var g = 0; g < grainCount; g++) {
+      var gx, gy, intensity;
+      if (rng() < 0.72) {
+        // Cluster around random corner
+        var gc = corners[Math.floor(rng() * 4)];
+        var gr = cornerReach[Math.floor(rng() * 4)];
+        var ga = gc.aMin + rng() * (gc.aMax - gc.aMin);
+        var gd = Math.pow(rng(), 1.9) * gr * 0.92;
+        gx = gc.x + Math.cos(ga) * gd;
+        gy = gc.y + Math.sin(ga) * gd;
+        intensity = 1 - gd / gr;
+      } else {
+        // Scatter delicately near edges
+        var ge = Math.floor(rng() * 4);
+        var ed = Math.pow(rng(), 2.3) * 65;
+        if (ge === 0) { gx = rng() * width; gy = ed; }
+        else if (ge === 1) { gx = rng() * width; gy = height - ed; }
+        else if (ge === 2) { gx = ed; gy = rng() * height; }
+        else { gx = width - ed; gy = rng() * height; }
+        intensity = 1 - ed / 65;
+      }
+      var dotR = 0.45 + rng() * 1.45;
+      ctx.fillStyle = 'rgba(' + (rng() < 0.3 ? glintRGB : iceRGB) + ',' + (intensity * (0.14 + rng() * 0.36)).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(gx, gy, dotR, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    // 4. Keep center windowpane crystal clear so page content is never muddied
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    var clearR = Math.min(width, height) * 0.46;
+    var clearGrad = ctx.createRadialGradient(width * 0.5, height * 0.5, clearR * 0.45, width * 0.5, height * 0.5, clearR * 1.25);
+    clearGrad.addColorStop(0, 'rgba(0,0,0,1)');
+    clearGrad.addColorStop(0.68, 'rgba(0,0,0,0.85)');
+    clearGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = clearGrad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+
     return c;
   }
 
@@ -776,6 +959,7 @@
     this._spriteDirty = true;
     this._frostCanvas = null;
     this._frostDirty = true;
+    this._frostSeed = Math.floor(Math.random() * 1e9) + 1;
 
     // Zero-GC Structure-of-Arrays particle pools
     this._count = 0;
@@ -1501,17 +1685,26 @@
     var dy = sy - this._lastScrollY;
     this._lastScrollY = sy;
 
-    if (this._isWindowTarget && this._opts.usePositionFixed && this._opts.scrollParallax > 0 && Math.abs(dy) < 400) {
+    if (this._isWindowTarget && this._opts.usePositionFixed && this._opts.scrollParallax > 0 && dy !== 0 && Math.abs(dy) < 500) {
       var pFactor = this._opts.scrollParallax;
       var h = this._height || 1;
+      // Wrap strictly inside visible sky above the snowdrift floor so scrolled flakes NEVER vanish or hit floor prematurely!
+      var driftPad = this._opts.drifts ? Math.min(h * 0.25, (this._opts.driftMaxHeight || 44) + 12) : 12;
+      var minY = -12;
+      var maxY = Math.max(80, h - driftPad);
+      var span = maxY - minY;
       for (var i = 0; i < this._count; i++) {
-        // Nearer flakes shift faster than distant flakes for genuine 3D parallax
         var depthScale = 0.12 + this._z[i] * 0.88;
-        this._y[i] -= dy * pFactor * depthScale;
-        if (this._y[i] < -30) this._y[i] += h + 60;
-        else if (this._y[i] > h + 30) this._y[i] -= h + 60;
+        var ny = this._y[i] - dy * pFactor * depthScale;
+        if (ny < minY) {
+          ny = maxY - ((minY - ny) % span);
+        } else if (ny > maxY) {
+          ny = minY + ((ny - maxY) % span);
+        }
+        this._y[i] = ny;
       }
-      this._scrollImpulse = clamp(this._scrollImpulse - dy * 0.65 * pFactor, -220, 220);
+      // Gentle subtle breeze impulse (capped low so it never catapults flakes offscreen)
+      this._scrollImpulse = clamp(this._scrollImpulse - dy * 0.18 * pFactor, -36, 36);
     }
 
     if (this._elementCaps.length) {
@@ -1716,7 +1909,7 @@
 
   SnowstormInstance.prototype._rebuildFrost = function () {
     if (this._width > 0 && this._height > 0) {
-      this._frostCanvas = buildFrostLayer(this._width, this._height, this._isLightBg);
+      this._frostCanvas = buildFrostLayer(this._width, this._height, this._isLightBg, this._frostSeed);
     }
     this._frostDirty = false;
   };
@@ -2421,8 +2614,9 @@
       this._pushVy[i] *= drag;
 
       var depthWind = 0.45 + z * 0.75;
+      var fallVy = Math.max(8, this._vy[i] * speedMult + this._scrollImpulse * z * 0.35);
       x += (this._vx[i] + windPxSec * depthWind + flutter + this._pushVx[i]) * dt;
-      y += (this._vy[i] * speedMult + this._scrollImpulse * z * 0.35 + this._pushVy[i]) * dt;
+      y += (fallVy + this._pushVy[i]) * dt;
 
       // Rotation & 3D tumble
       this._rot[i] += (this._rotSpeed[i] + this._windCurrent * 0.35) * dt;

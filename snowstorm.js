@@ -836,9 +836,10 @@
     this._driftCols = 0;
     this._driftHeights = new Float32Array(0);
 
-    // DOM Element accumulation caps
+    // DOM Element accumulation caps (each gets its own scroll-locked micro-canvas)
     this._elementCaps = [];
     this._capMap = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+    this._capsHost = null;
     this._capsSyncTimer = 0;
 
     // Reduced motion query
@@ -1159,6 +1160,9 @@
     if (this._canvas) {
       this._canvas.style.display = 'block';
     }
+    if (this._capsHost) {
+      this._capsHost.style.display = 'block';
+    }
     return this;
   };
 
@@ -1167,6 +1171,9 @@
     this.freeze();
     if (this._canvas) {
       this._canvas.style.display = 'none';
+    }
+    if (this._capsHost) {
+      this._capsHost.style.display = 'none';
     }
     return this;
   };
@@ -1193,6 +1200,10 @@
     for (var i = 0; i < this._elementCaps.length; i++) {
       this._elementCaps[i].heights.fill(0);
       this._elementCaps[i].maxAccum = 0;
+      this._elementCaps[i].dirty = true;
+    }
+    if (this._started && this._elementCaps.length) {
+      this._renderElementCaps(this._opts.opacity == null ? 1 : this._opts.opacity);
     }
     return this;
   };
@@ -1253,8 +1264,12 @@
     if (this._canvas && this._canvas.parentNode) {
       this._canvas.parentNode.removeChild(this._canvas);
     }
+    if (this._capsHost && this._capsHost.parentNode) {
+      this._capsHost.parentNode.removeChild(this._capsHost);
+    }
     this._canvas = null;
     this._ctx = null;
+    this._capsHost = null;
     this._elementCaps = [];
     this._sprites = [];
     this._bokehSprites = [];
@@ -1617,6 +1632,9 @@
       this._stats.isLightBg = nextLight;
       this._spriteDirty = true;
       this._frostDirty = true;
+      for (var i = 0; i < this._elementCaps.length; i++) {
+        this._elementCaps[i].dirty = true;
+      }
     }
   };
 
@@ -1941,12 +1959,61 @@
     this._stats.driftAvgHeight = sum / cols;
   };
 
-  // --- DOM Element Accumulation Caps (solid snow pillows, zero jelly / pop-in) ---
+  // --- DOM Element Accumulation Caps (scroll-locked per-element micro-canvases: zero lag/jelly!) ---
+
+  function isFixedPositioned(el) {
+    if (!window.getComputedStyle) return false;
+    var node = el;
+    while (node && node.nodeType === 1 && node !== document.body && node !== document.documentElement) {
+      try {
+        if (window.getComputedStyle(node).position === 'fixed') return true;
+      } catch (e) {
+        break;
+      }
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  SnowstormInstance.prototype._ensureCapsHost = function () {
+    if (this._capsHost && this._capsHost.parentNode) return this._capsHost;
+    var host = document.createElement('div');
+    host.setAttribute('data-snowstorm-caps', '1');
+    if (this._opts.accessibility) {
+      host.setAttribute('aria-hidden', 'true');
+      host.setAttribute('role', 'presentation');
+    }
+    var s = host.style;
+    s.position = 'absolute';
+    s.left = '0px';
+    s.top = '0px';
+    s.width = '0px';
+    s.height = '0px';
+    s.overflow = 'visible';
+    s.pointerEvents = 'none';
+    s.zIndex = '15';
+    s.display = (this._started && !this.active) ? 'none' : 'block';
+    this._container.appendChild(host);
+    this._capsHost = host;
+    return host;
+  };
+
+  SnowstormInstance.prototype._clearCapsDom = function () {
+    for (var i = 0; i < this._elementCaps.length; i++) {
+      var c = this._elementCaps[i].canvas;
+      if (c && c.parentNode) c.parentNode.removeChild(c);
+    }
+    this._elementCaps = [];
+    if (this._capsHost && this._capsHost.parentNode) {
+      this._capsHost.parentNode.removeChild(this._capsHost);
+    }
+    this._capsHost = null;
+  };
 
   SnowstormInstance.prototype._refreshElementCaps = function (reset) {
     var sel = this._opts.accumulateOn;
     if (!sel) {
-      this._elementCaps = [];
+      this._clearCapsDom();
       return;
     }
 
@@ -1964,28 +2031,69 @@
       els = Array.prototype.slice.call(sel);
     }
 
+    if (!els.length) {
+      this._clearCapsDom();
+      return;
+    }
+
+    var host = this._ensureCapsHost();
+    var keepSet = [];
     var nextCaps = [];
     var binSize = 5;
+    var maxH = this._opts.elementCapMaxHeight || 14;
+    var capPadTop = maxH + 4;
+    var capCanvasH = capPadTop + 5;
 
     for (var i = 0; i < els.length; i++) {
       var el = els[i];
-      if (!el || el === this._canvas) continue;
+      if (!el || el === this._canvas || el === host) continue;
       var existing = !reset && this._capMap ? this._capMap.get(el) : null;
       var rect = el.getBoundingClientRect();
       var bins = Math.max(6, Math.ceil(rect.width / binSize) + 1);
       var br = 6;
+      var elZ = '';
       if (window.getComputedStyle) {
         try {
-          br = clamp(parseFloat(window.getComputedStyle(el).borderTopLeftRadius) || 0, 2, Math.min(24, Math.max(4, rect.width * 0.2)));
+          var cs = window.getComputedStyle(el);
+          br = clamp(parseFloat(cs.borderTopLeftRadius) || 0, 2, Math.min(24, Math.max(4, rect.width * 0.2)));
+          var zn = parseInt(cs.zIndex, 10);
+          if (!isNaN(zn) && zn >= 15) elZ = String(zn + 1);
         } catch (e) {}
       }
+      var fixed = isFixedPositioned(el);
 
-      if (existing && existing.bins === bins) {
+      if (existing && existing.bins === bins && existing.canvas && existing.canvas.parentNode === host) {
         existing.radius = br;
+        existing.isFixed = fixed;
+        existing.capPadTop = capPadTop;
+        existing.capCanvasH = capCanvasH;
+        existing.canvas.style.position = fixed ? 'fixed' : 'absolute';
+        if (elZ) existing.canvas.style.zIndex = elZ;
+        keepSet.push(existing.canvas);
         nextCaps.push(existing);
       } else {
+        if (existing && existing.canvas && existing.canvas.parentNode) {
+          existing.canvas.parentNode.removeChild(existing.canvas);
+        }
+        var capCanvas = document.createElement('canvas');
+        var st = capCanvas.style;
+        st.position = fixed ? 'fixed' : 'absolute';
+        st.left = '0px';
+        st.top = '0px';
+        st.pointerEvents = 'none';
+        st.display = 'none';
+        st.margin = '0';
+        st.padding = '0';
+        st.border = '0';
+        st.background = 'transparent';
+        if (elZ) st.zIndex = elZ;
+        host.appendChild(capCanvas);
+
         var cap = {
           el: el,
+          canvas: capCanvas,
+          ctx: capCanvas.getContext('2d', { alpha: true }),
+          isFixed: fixed,
           left: 0,
           right: 0,
           top: 0,
@@ -1996,7 +2104,15 @@
           binSize: binSize,
           bins: bins,
           heights: new Float32Array(bins),
-          maxAccum: 0
+          maxAccum: 0,
+          capPadTop: capPadTop,
+          capCanvasH: capCanvasH,
+          canvasCssW: 0,
+          canvasDpr: 0,
+          cssLeft: -99999,
+          cssTop: -99999,
+          dirty: true,
+          hasInk: false
         };
         if (existing && existing.heights.length) {
           var maxA = 0;
@@ -2008,7 +2124,16 @@
           cap.maxAccum = maxA;
         }
         if (this._capMap) this._capMap.set(el, cap);
+        keepSet.push(capCanvas);
         nextCaps.push(cap);
+      }
+    }
+
+    // Remove any orphaned cap canvases
+    for (var j = 0; j < this._elementCaps.length; j++) {
+      var oldC = this._elementCaps[j].canvas;
+      if (oldC && oldC.parentNode && keepSet.indexOf(oldC) === -1) {
+        oldC.parentNode.removeChild(oldC);
       }
     }
 
@@ -2017,28 +2142,66 @@
   };
 
   SnowstormInstance.prototype._updateCapRects = function () {
+    if (!this._elementCaps.length) return;
     var canvasRect = (!this._isWindowTarget || !this._opts.usePositionFixed) && this._canvas
       ? this._canvas.getBoundingClientRect()
       : { left: this._opts.flakeLeftOffset || 0, top: 0 };
+    var mountRect = this._capsHost ? this._capsHost.getBoundingClientRect() : { left: 0, top: 0 };
+    var dpr = this._dpr || 1;
 
     for (var i = 0; i < this._elementCaps.length; i++) {
       var cap = this._elementCaps[i];
       var r = cap.el.getBoundingClientRect();
       if (r.width < 20 || r.height < 12) {
         cap.visible = false;
+        if (cap.canvas && cap.canvas.style.display !== 'none') {
+          cap.canvas.style.display = 'none';
+        }
         continue;
       }
+
+      // Viewport coordinates (for falling-flake landing & pointer shake-off collision)
       cap.left = r.left - canvasRect.left;
       cap.right = r.right - canvasRect.left;
       cap.top = r.top - canvasRect.top;
       cap.bottom = r.bottom - canvasRect.top;
       cap.width = r.width;
-      cap.visible = cap.right > 0 && cap.left < this._width && cap.top > -24 && cap.top < this._height + 24;
+      cap.visible = cap.right > 0 && cap.left < this._width && cap.top > -30 && cap.top < this._height + 30;
+
+      // Document-space coordinates relative to _capsHost: INVARIANT during scroll!
+      // Browser GPU compositor scrolls cap.canvas + cap.el together with 0.00px lag!
+      var posLeft = cap.isFixed ? r.left : (r.left - mountRect.left);
+      var posTop = (cap.isFixed ? r.top : (r.top - mountRect.top)) - cap.capPadTop;
+
+      if (cap.canvas) {
+        if (cap.canvas.style.display !== 'block') {
+          cap.canvas.style.display = 'block';
+        }
+        if (Math.abs(posLeft - cap.cssLeft) > 0.4) {
+          cap.cssLeft = posLeft;
+          cap.canvas.style.left = Math.round(posLeft) + 'px';
+        }
+        if (Math.abs(posTop - cap.cssTop) > 0.4) {
+          cap.cssTop = posTop;
+          cap.canvas.style.top = Math.round(posTop) + 'px';
+        }
+
+        var cssW = Math.ceil(r.width);
+        if (Math.abs(cssW - cap.canvasCssW) > 1 || cap.canvasDpr !== dpr) {
+          cap.canvasCssW = cssW;
+          cap.canvasDpr = dpr;
+          cap.canvas.style.width = cssW + 'px';
+          cap.canvas.style.height = cap.capCanvasH + 'px';
+          cap.canvas.width = Math.max(1, Math.round(cssW * dpr));
+          cap.canvas.height = Math.max(1, Math.round(cap.capCanvasH * dpr));
+          cap.dirty = true;
+        }
+      }
     }
   };
 
   SnowstormInstance.prototype._addElementCap = function (cap, x, flakeSize) {
-    var maxH = this._opts.elementCapMaxHeight || 12;
+    var maxH = this._opts.elementCapMaxHeight || 14;
     if (maxH <= 0 || cap.width <= 0) return;
 
     var localX = x - cap.left;
@@ -2046,9 +2209,9 @@
     if (localX < pad || localX > cap.width - pad) return;
 
     var col = Math.floor(localX / cap.binSize);
-    // Gentle per-flake dusting (~0.12-0.28px) over a wide smooth cosine bell -> never creates sudden lumps!
+    // Gentle per-flake dusting (~0.14-0.32px) over a wide smooth cosine bell -> never creates sudden lumps!
     var radius = 6;
-    var peakAdd = clamp(flakeSize * 0.055, 0.1, 0.28);
+    var peakAdd = clamp(flakeSize * 0.068, 0.14, 0.32);
 
     for (var k = -radius; k <= radius; k++) {
       var b = col + k;
@@ -2058,7 +2221,7 @@
       if (bx < pad || bx > cap.width - pad) continue;
       var edgeDist = Math.min(bx - pad, (cap.width - pad) - bx);
       var edgeTaper = clamp(edgeDist / 18, 0, 1);
-      edgeTaper = edgeTaper * edgeTaper * (3 - 2 * edgeTaper); // smoothstep edge feather
+      edgeTaper = edgeTaper * edgeTaper * (3 - 2 * edgeTaper);
       var localCap = maxH * edgeTaper;
       var cur = cap.heights[b];
       var room = Math.max(0, 1 - cur / Math.max(0.5, localCap));
@@ -2068,6 +2231,7 @@
     }
 
     relaxLocalSlope(cap.heights, Math.max(1, col - radius - 2), Math.min(cap.bins - 2, col + radius + 2), 0.24);
+    cap.dirty = true;
   };
 
   SnowstormInstance.prototype._shakeCap = function (cap, vxBias, focusX) {
@@ -2075,7 +2239,7 @@
     for (var b = 0; b < cap.bins; b++) {
       var bx = cap.left + b * cap.binSize;
       if (focusX !== undefined && Math.abs(bx - focusX) > 68) continue;
-      if (cap.heights[b] > 0.25) {
+      if (cap.heights[b] > 0.2) {
         if (b % 3 === 0) {
           this._spawnBurst(bx, cap.top - cap.heights[b] * 0.5, 2, 0.65, vxBias || rand(-40, 40));
         }
@@ -2092,6 +2256,7 @@
       if (cap.heights[i] > maxA) maxA = cap.heights[i];
     }
     cap.maxAccum = maxA;
+    cap.dirty = true;
   };
 
   SnowstormInstance.prototype._stepElementCaps = function (dt) {
@@ -2111,6 +2276,7 @@
         }
       }
       cap.maxAccum = maxA;
+      cap.dirty = true;
     }
   };
 
@@ -2354,9 +2520,9 @@
       ctx.drawImage(this._frostCanvas, 0, 0, w, h);
     }
 
-    // 2. DOM Element Snow Caps (drawn right onto matched elements' top borders)
+    // 2. DOM Element Snow Caps (rendered to their own scroll-locked micro-canvases only when dirty!)
     if (this._elementCaps.length) {
-      this._renderElementCaps(ctx, globalOp);
+      this._renderElementCaps(globalOp);
     }
 
     // 3. Bottom Snowdrifts
@@ -2521,20 +2687,36 @@
     ctx.restore();
   };
 
-  SnowstormInstance.prototype._renderElementCaps = function (ctx, globalOp) {
+  SnowstormInstance.prototype._renderElementCaps = function (globalOp) {
     var isLight = this._isLightBg && this._opts.contrastMode !== 'none';
+    var dpr = this._dpr || 1;
 
     for (var i = 0; i < this._elementCaps.length; i++) {
       var cap = this._elementCaps[i];
-      if (!cap.visible || cap.maxAccum < 0.12) continue;
+      if (!cap.ctx || !cap.dirty) continue;
+      cap.dirty = false;
+
+      var cctx = cap.ctx;
+      var cw = cap.canvasCssW;
+      var ch = cap.capCanvasH;
+      if (cw <= 0 || ch <= 0) continue;
+
+      cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cctx.clearRect(0, 0, cw, ch);
+
+      if (cap.maxAccum < 0.12) {
+        cap.hasInk = false;
+        continue;
+      }
 
       var h = cap.heights;
       var bins = cap.bins;
-      var baseY = cap.top + 1;
+      var baseY = cap.capPadTop + 1;
       var bin = cap.binSize;
       var pad = Math.max(3, cap.radius * 0.55);
+      var drew = false;
 
-      // Draw ONLY contiguous snowy segments so empty parts stay clean with zero ghost bar or pop-in
+      // Draw ONLY contiguous snowy runs in local element coordinates (0..cw)
       var b = 0;
       while (b < bins) {
         while (b < bins && h[b] < 0.06) b++;
@@ -2548,53 +2730,55 @@
         var endB = Math.min(bins - 1, b);
         if (endB - startB < 2 || segPeak < 0.1) continue;
 
-        var startX = Math.max(cap.left + pad, cap.left + startB * bin);
-        var endX = Math.min(cap.right - pad, cap.left + endB * bin);
+        var startX = Math.max(pad, startB * bin);
+        var endX = Math.min(cw - pad, endB * bin);
         if (endX - startX < 6) continue;
 
-        var fade = clamp(segPeak / 1.5, 0, 1);
+        var fade = clamp(segPeak / 1.4, 0, 1);
 
-        ctx.save();
-        ctx.globalAlpha = globalOp * fade;
+        cctx.save();
+        cctx.globalAlpha = globalOp * fade;
 
-        ctx.beginPath();
-        ctx.moveTo(startX, baseY);
+        cctx.beginPath();
+        cctx.moveTo(startX, baseY);
         var px = startX;
         var py = baseY - h[startB];
         for (var k = startB + 1; k <= endB; k++) {
-          var cx = clamp(cap.left + k * bin, startX, endX);
+          var cx = clamp(k * bin, startX, endX);
           var cy = baseY - h[k];
-          ctx.quadraticCurveTo(px, py, (px + cx) * 0.5, (py + cy) * 0.5);
+          cctx.quadraticCurveTo(px, py, (px + cx) * 0.5, (py + cy) * 0.5);
           px = cx;
           py = cy;
         }
-        ctx.lineTo(endX, baseY);
-        // Tight bottom edge bonded directly to element border (proportional tiny 0..1.2px lip)
-        var lip = Math.min(1.2, segPeak * 0.14);
-        ctx.quadraticCurveTo((startX + endX) * 0.5, baseY + lip, startX, baseY);
-        ctx.closePath();
+        cctx.lineTo(endX, baseY);
+        var lip = Math.min(1.6, segPeak * 0.18);
+        cctx.quadraticCurveTo((startX + endX) * 0.5, baseY + lip, startX, baseY);
+        cctx.closePath();
 
-        var g = ctx.createLinearGradient(0, baseY - segPeak - 1, 0, baseY + 2);
+        var g = cctx.createLinearGradient(0, baseY - segPeak - 1, 0, baseY + 2);
         if (isLight) {
           g.addColorStop(0, 'rgba(244, 250, 255, 0.96)');
-          g.addColorStop(0.7, 'rgba(206, 230, 250, 0.93)');
+          g.addColorStop(0.7, 'rgba(204, 229, 250, 0.94)');
           g.addColorStop(1, 'rgba(164, 202, 236, 0.88)');
         } else {
-          g.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+          g.addColorStop(0, 'rgba(255, 255, 255, 0.97)');
           g.addColorStop(0.72, 'rgba(232, 244, 255, 0.92)');
-          g.addColorStop(1, 'rgba(198, 224, 248, 0.84)');
+          g.addColorStop(1, 'rgba(198, 224, 248, 0.85)');
         }
-        ctx.fillStyle = g;
-        ctx.fill();
+        cctx.fillStyle = g;
+        cctx.fill();
 
-        if (segPeak > 0.8) {
-          ctx.strokeStyle = isLight ? 'rgba(116, 168, 220, 0.42)' : 'rgba(255, 255, 255, 0.72)';
-          ctx.lineWidth = 0.9;
-          ctx.stroke();
+        if (isLight && segPeak > 0.7) {
+          cctx.strokeStyle = 'rgba(116, 168, 220, 0.45)';
+          cctx.lineWidth = 0.9;
+          cctx.stroke();
         }
 
-        ctx.restore();
+        cctx.restore();
+        drew = true;
       }
+
+      cap.hasInk = drew;
     }
   };
 
